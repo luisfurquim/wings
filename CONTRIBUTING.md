@@ -58,7 +58,7 @@ locally. From the repo root:
 go vet ./...
 go test ./...                        # also replays the committed fuzz corpus
 go -C wtextepub test ./...           # nested module: ./... does not reach it
-./run-wasm-tests.sh                  # the js/wasm tests, under Node
+./run-wasm-tests.sh ./...            # the js/wasm tests, under Node (no argument = root package only)
 golangci-lint run ./...              # native
 GOOS=js GOARCH=wasm golangci-lint run ./...
 ```

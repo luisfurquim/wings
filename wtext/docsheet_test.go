@@ -1,8 +1,6 @@
 package wtext
 
 import (
-	"bytes"
-	"log"
 	"strings"
 	"testing"
 )
@@ -62,22 +60,6 @@ func TestDocSheetStatsSkipsAtRules(t *testing.T) {
 	if st.skipped != 2 {
 		t.Errorf("skipped = %d, want both rules counted", st.skipped)
 	}
-}
-
-// captureLog collects what goose emits through the standard logger while
-// fn runs — GCSS's output IS the feature here, so it is asserted rather
-// than eyeballed in a browser console.
-func captureLog(fn func()) string {
-	var buf bytes.Buffer
-	out, flags := log.Writer(), log.Flags()
-	log.SetOutput(&buf)
-	log.SetFlags(0)
-	defer func() {
-		log.SetOutput(out)
-		log.SetFlags(flags)
-	}()
-	fn()
-	return buf.String()
 }
 
 // TestDocSheetReportSilentWhenEmpty: a document with no style rules at

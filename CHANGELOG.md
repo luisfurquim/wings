@@ -44,6 +44,15 @@ per-commit record see the git log and tags.
   block (paragraph to heading) lost them the same way. All three now ask
   one question (`classStays`), and a source-level test fails when a new
   site decides class survival by registration alone. Present since 0.26.0.
+- **`wi18n` no longer panics at start-up where there is no `document`.**
+  `setHTMLLang` lacked the guard the rest of the runtime puts in front of
+  DOM access; under the Node test harness that killed the package's init,
+  and with it the whole test run of `wi18n` and of every package importing
+  it — thirteen packages that reported failure on `GOOS=js` without running
+  a test. With that and a log capture that works on both targets (two
+  `wtext` tests read the standard logger, which the js build does not write
+  to), every package passes under `./run-wasm-tests.sh ./...`, which CI now
+  runs.
 - **Exported `@font-face` rules use the CSS format names.** A TrueType or
   OpenType file was written with `format("ttf")` / `format("otf")`, which a
   reader honouring the hint skips; they are now `truetype` / `opentype`.

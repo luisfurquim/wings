@@ -216,6 +216,13 @@ func detectLang() string {
 // setHTMLLang sets the lang attribute on <html>.
 func setHTMLLang(l string) {
 	doc := wings.JSGlobal().Get("document")
+	if !doc.Truthy() {
+		// No document: not a browser page (the Node test harness, a
+		// worker). The same guard the runtime puts in front of every DOM
+		// mutation — without it this package's init panicked there, and
+		// every package importing it lost its whole test run with it.
+		return
+	}
 	html := doc.Get("documentElement")
 	if html.IsUndefined() || html.IsNull() {
 		return

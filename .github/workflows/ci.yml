@@ -7,7 +7,9 @@ name: CI
 # go vet/go test/the native golangci-lint pass only see the native (non-js)
 # packages; the GOOS=js runtime is excluded by build constraints. It gets its
 # own golangci-lint pass below (config: .golangci.yml) and its own test run
-# separately (run-wasm-tests.sh, not wired into this workflow).
+# under Node (run-wasm-tests.sh). That run used to be left out of this
+# workflow, and while it was, a package init that panicked without a DOM kept
+# thirteen packages from running a single test on that target.
 
 on:
   push:
@@ -29,6 +31,8 @@ jobs:
       # throwaway workspace), not against the wings release its go.mod pins —
       # that is what catches a change in wings breaking it. The pinned,
       # workspace-less build is checked at release time (see CONTRIBUTING).
+      - name: js/wasm tests under Node
+        run: ./run-wasm-tests.sh ./...
       - name: wtextepub (nested module) against this tree
         env:
           GOWORK: ${{ runner.temp }}/go.work
@@ -36,6 +40,7 @@ jobs:
           go work init . ./wtextepub
           go -C wtextepub vet ./...
           go -C wtextepub test ./...
+          GOOS=js GOARCH=wasm go -C wtextepub test -exec "$PWD/testsupport/wasm_test_exec.sh" ./...
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.12.2
