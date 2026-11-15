@@ -410,12 +410,14 @@ func (e *Editor) SetBlock(s Selection, tag string) error {
 				continue
 			}
 			// Same-kind policy on the target tag: copy, value re-checked
-			// by kind (class names against the registry).
+			// by kind (class names against the registry and the
+			// document's hooks — a hook such as `.chtitle *` keeps
+			// matching whatever the block is re-tagged as).
 			val := block.Call("getAttribute", name).String()
 			if epubhtml.AttrFor(tag, name) == epubhtml.AttrClass {
 				var keep []string
 				for _, cls := range strings.Fields(val) {
-					if e.classDefined(cls) {
+					if e.classStays(cls) {
 						keep = append(keep, cls)
 					}
 				}

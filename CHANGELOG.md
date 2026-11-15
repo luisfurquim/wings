@@ -34,6 +34,16 @@ per-commit record see the git log and tags.
   that declares it, inside the archive only.
 
 ### Fixed
+- **Editing an imported book no longer strips its formatting.** A class
+  that a preserved document rule selects on — the `haikai` of `p.haikai`,
+  the `dropcaps` of `span.dropcaps` — was kept by the policy walker on the
+  way in but not by the canonicalizer, which runs over the whole document
+  after every native edit and only knew registered classes. The first
+  keystroke removed those classes from every element, the rules stopped
+  matching, and the export then dropped the rules as unused. Re-tagging a
+  block (paragraph to heading) lost them the same way. All three now ask
+  one question (`classStays`), and a source-level test fails when a new
+  site decides class survival by registration alone. Present since 0.26.0.
 - **Exported `@font-face` rules use the CSS format names.** A TrueType or
   OpenType file was written with `format("ttf")` / `format("otf")`, which a
   reader honouring the hint skips; they are now `truetype` / `opentype`.

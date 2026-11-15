@@ -854,6 +854,22 @@ func (e *Editor) classDefined(name string) bool {
 	return ok
 }
 
+// classStays reports whether an element may keep this class: it is a
+// registered class, or one a preserved document rule selects on — a hook.
+// The second half is what makes "p.haikai" work at all, since the rule
+// needs the element to still carry the class it names (see docClasses).
+//
+// EVERY place that decides which classes survive on an element asks this,
+// and not classDefined: the policy walker on the way in, the canonicalizer
+// after each native edit, the block re-tagger. They used to ask one by one,
+// and the two that only knew about registered classes stripped a book's
+// hooks — the canonicalizer from the whole document, on the first
+// keystroke. classDefined remains the question for "is this a style the
+// user can pick or apply", which a hook is not.
+func (e *Editor) classStays(name string) bool {
+	return e.classDefined(name) || e.docClasses[name]
+}
+
 // Classes returns every registered class name, sorted.
 func (e *Editor) Classes() []string {
 	names := make([]string, 0, len(e.classes))

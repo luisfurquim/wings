@@ -117,12 +117,16 @@ func (e *Editor) canonAttrs(el js.Value, canon string) {
 	}
 }
 
-// canonClassAttr cuts a class list down to registered names.
+// canonClassAttr cuts a class list down to the names that may stay:
+// registered classes and the hooks of the document's own rules
+// (Editor.classStays). This pass covers the WHOLE tree after every native
+// edit, so a class it does not recognize disappears from every element at
+// once.
 func (e *Editor) canonClassAttr(el js.Value, name string) {
 	val := el.Call("getAttribute", name).String()
 	var keep []string
 	for _, cls := range strings.Fields(val) {
-		if e.classDefined(cls) {
+		if e.classStays(cls) {
 			keep = append(keep, cls)
 		}
 	}

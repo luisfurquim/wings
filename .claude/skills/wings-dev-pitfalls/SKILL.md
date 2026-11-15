@@ -24,7 +24,7 @@ edited files since you last read them.
 | Compile-check packages | `GOOS=js GOARCH=wasm go build ./...` and `go build ./...` | One target sees half the tree |
 | Build a binary (lib, example, live-demo, wlate) | `go run ./cmd/build <target>` or that directory's `build.sh` | A bare `go build` skips i18n template preprocessing and the dictionary build; it compiles, and ships artefacts out of sync |
 | Native tests | `go test ./...` | Covers only portable packages (`expr`, `codec`, `epubhtml`, `internal/jsguard`, `cmd/*`, …) |
-| js/wasm tests | `./run-wasm-tests.sh [-v] [-run X] [pkg]` | Core files are `//go:build js && wasm`; native `go test` silently skips them. The package `init()` touches `document`/`location`, hence the DOM shim in `testsupport/` |
+| js/wasm tests | `./run-wasm-tests.sh ./...` (`[-v] [-run X] [pkg]`; no argument = root package only) | Core files are `//go:build js && wasm`; native `go test` silently skips them. The package `init()` touches `document`/`location`, hence the DOM shim in `testsupport/` |
 | Lint | `golangci-lint run ./...` **and** `GOOS=js GOARCH=wasm golangci-lint run ./...`; same pair with `fmt --diff` | `unused` reports a function as dead when its only caller is in a `js`-tagged file. Cross both runs before deleting anything |
 | Real browser | probe via the `verify-in-browser` skill against the served live-demo | The Node shim has no selection, caret, focus, layout or cascade |
 
@@ -131,6 +131,13 @@ Do not propose a private cascade or selector engine.
   the class was stripped from the element. Classes referenced by document
   rules are kept via `epubhtml.SelectorClasses` → `Editor.docClasses`.
   `#id` rules never match — known limitation.
+- **Class survival is ONE question: `Editor.classStays`** (registered, or a
+  document rule's hook). Three sites decide it — the policy walker
+  (`filter.go`), the canonicalizer (`canon.go`, whole tree, after every
+  native edit) and the block re-tagger (`mutate.go`). The bug of stripping
+  hooks was fixed in the first and survived in the other two for months;
+  `classDefined` is only for "can the user pick this style", and
+  `TestClassSurvivalAsksClassStays` lists who may call it.
 - **A class can be a hook, not formatting.** `CreateStyle` must not remove a
   class that a document rule depends on, even if it is also a registered
   style: check `EditorCore.IsDocumentClass`. "Is registered" is not the
