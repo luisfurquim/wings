@@ -1,0 +1,188 @@
+---
+name: wings-dev-pitfalls
+description: Field notes for working ON the wings codebase itself — how to build, test and lint on both targets, where diagnostics go, and the traps already paid for (trigger dispatch, i18n re-bind, w-text document stylesheet, dialog containing block, tab slot height, watcher loops, go.work, linter false positives). Use at the start of any debugging, bug-fix, refactor or feature task inside this repository, and before declaring a wings change verified.
+---
+
+# wings — development pitfalls
+
+This is the project-specific companion of the general skills `dbg-root-cause`,
+`dbg-wasm-boundary`, `verify-in-browser`, `bug-class-sweep`,
+`design-before-code` and `test-adversarial` (installed per user; apply them
+if present). Those give the method; this gives the local facts. Security
+rules live in the `sec-*` skills and API usage in
+`plugins/wings-authoring/skills/wings-*` — not repeated here.
+
+Every entry below cost at least one debugging session. Check the current
+source before relying on a name: the code moves, and the user may have
+edited files since you last read them.
+
+## Build, test, lint — the commands that count
+
+| Need | Command | Trap it avoids |
+|---|---|---|
+| Find a symbol and its uses | `grafia grep <name>` (see CLAUDE.md) | — |
+| Compile-check packages | `GOOS=js GOARCH=wasm go build ./...` and `go build ./...` | One target sees half the tree |
+| Build a binary (lib, example, live-demo, wlate) | `go run ./cmd/build <target>` or that directory's `build.sh` | A bare `go build` skips i18n template preprocessing and the dictionary build; it compiles, and ships artefacts out of sync |
+| Native tests | `go test ./...` | Covers only portable packages (`expr`, `codec`, `epubhtml`, `internal/jsguard`, `cmd/*`, …) |
+| js/wasm tests | `./run-wasm-tests.sh [-v] [-run X] [pkg]` | Core files are `//go:build js && wasm`; native `go test` silently skips them. The package `init()` touches `document`/`location`, hence the DOM shim in `testsupport/` |
+| Lint | `golangci-lint run ./...` **and** `GOOS=js GOARCH=wasm golangci-lint run ./...`; same pair with `fmt --diff` | `unused` reports a function as dead when its only caller is in a `js`-tagged file. Cross both runs before deleting anything |
+| Real browser | probe via the `verify-in-browser` skill against the served live-demo | The Node shim has no selection, caret, focus, layout or cascade |
+
+`_work/` is scratch and may contain deliberately invalid Go; Go tooling
+skips it (underscore prefix), `golangci-lint fmt` needs the exclusion that
+is already configured.
+
+A claim of "tested" for runtime or widget code needs the wasm run; for
+anything touching input, focus, selection or layout it needs the browser,
+or an explicit statement that the browser check is left to the user (who
+does manual QA and does not want it duplicated by unsolicited broad
+headless sweeps — a probe aimed at the bug in hand is fine).
+
+## Diagnostics
+
+- Logging is leveled (`G.Logf(level, …)`). `wtext` sets level 1 in `init()`
+  precisely because recovered panics logged at level 1 were once invisible
+  at level 0. If you expect a line and see none, check the level before
+  concluding the code did not run. Raise to 3 temporarily when hunting.
+- `buildTrigger` logs an unresolved handler at level 3 only — at the default
+  level an unhandled trigger is completely silent.
+- Guarded JS calls go through `internal/jsguard` (`Do`, `Value`), which
+  returns a `*PanicError` carrying the recovered value and the stack.
+  **Always log it.** The recovered value (a `DOMException` message) is the
+  line that solves the bug.
+- Temporary diagnostics: prefix with `DIAG` so they are easy to find and
+  remove before committing.
+
+## Runtime core
+
+- **Triggers resolve by walking up prana ancestors** until one declares the
+  named handler (`buildTrigger` in `prana.go`). Consequences: container
+  widgets need no pass-through handlers; and an element moved out of its
+  ancestor chain (e.g. a dialog re-parented to `document.body`) can no
+  longer reach the original handler by `@event` — bind directly with
+  `dom.AddEvent` on the node inside the dialog's shadow root instead.
+- **"Click does nothing, no error"** → first suspect an unresolved trigger
+  (see log level above), not the handler body.
+- **`main` is parked on `<-make(chan struct{})` with a perpetual ticker**,
+  not `select {}`, which tripped the runtime's deadlock detector in apps
+  with no goroutine of their own.
+- **Never block inside a handler called from JS.** `wi18n.SetLang` does its
+  work in a goroutine and reports through a `done` callback for exactly
+  this reason; follow that shape for any API that waits on a fetch.
+- **i18n indices live on the live nodes**: `translateTextNodes` stashes the
+  source index as `_wi18nSrc` / `_wi18nAttr_<name>` expandos, and
+  `copyTranslateStash` re-applies them after `cloneNode` (expandos are not
+  cloned). Anything that clones or re-creates translated nodes must preserve
+  the stash or the node stops following `SetLang`.
+- **Retranslation is two passes**: a lockstep walk over DOM × `DOMRefNode`
+  for nodes with `{{…}}` bindings, then `applyStashSweep` for text nodes
+  that are 100% i18n and therefore have no ref node. A fix made in one pass
+  usually needs a look at the other.
+- Known unimplemented case: a translation that gains or loses placeholders
+  between locales; refs are not created or destroyed dynamically.
+- **Attributes that carry JSON must be byte-stable** — build from a struct
+  through `encoding/json`, never from ranging over a map. Otherwise the
+  change detection fires on every refresh (it re-filtered an open
+  `w-combobox` dropdown).
+- **Test the programmatic creation path** (`createElement` + property +
+  append) as well as the template path: an empty binding from the data map
+  (`""` is a string) once shadowed the host property.
+
+## Widgets, CSS, shadow DOM
+
+- **`w-dialog` under an ancestor with `filter`/`backdrop-filter`/
+  `transform`/`contain`** (skins add `backdrop-filter`, and `blur(0)` still
+  counts) is positioned against that ancestor, not the viewport — it
+  rendered off-screen inside `w-tab`. A dialog that must be modal over the
+  page is mounted on `document.body`.
+- **`w-tab` detached mode + slotted `display: grid` content**: flex height
+  does not propagate through the slot in Chrome. The consumer sets an
+  explicit height (`calc(100vh - Npx)`) on its grid. This is a deliberate
+  workaround that replaced several failed "proper" attempts — do not undo it
+  without a real-browser test, and ask before replacing any workaround the
+  user put in place.
+- **Use the project's own i18n for CSS text**: `data-i18n` +
+  `content: attr(data-i18n)`, never literal text in `content:`. Grep before
+  closing work. Label/helper/error texts of widgets are translatable by
+  contract.
+- **Catalog tables shown in the live-demo i18n tab hard-code index + source
+  text**; inserting or deleting a demo string shifts them — re-sync.
+- New widgets follow the family: same attribute, slot, event and token
+  conventions as the existing ones; dogfood wings widgets inside wings.
+- Skin tokens are semantic (`--wings-*` by functional role); a literal
+  color in a widget stops answering to skins.
+
+## w-text and the document stylesheet
+
+The model: the document's stylesheet is **preserved, not interpreted**.
+`epubhtml.ParseSheet` understands structure only; each selector is checked
+(`SafeSelector`), kept verbatim, scoped (`ScopeSelector`) and injected in the
+shadow root; the browser does matching, specificity, order and `!important`.
+Do not propose a private cascade or selector engine.
+
+- `ScopeSelector` splits on top-level commas rather than wrapping in
+  `:is()`, because `:is()` rejects pseudo-elements (`p::first-line`).
+- `\` is forbidden in declarations but legitimate in selectors
+  (`[epub\:type="chapter"]`): two different ban lists.
+- `matches`/`querySelector` with a book's selector throws → always under
+  `jsguard`.
+- **The policy walker (`wtext/filter.go`) drops unregistered classes and all
+  `id`s.** A rule can be loaded and injected and still match nothing because
+  the class was stripped from the element. Classes referenced by document
+  rules are kept via `epubhtml.SelectorClasses` → `Editor.docClasses`.
+  `#id` rules never match — known limitation.
+- **A class can be a hook, not formatting.** `CreateStyle` must not remove a
+  class that a document rule depends on, even if it is also a registered
+  style: check `EditorCore.IsDocumentClass`. "Is registered" is not the
+  property that matters.
+- **Effective style = sum of matching rules, not `getComputedStyle`.**
+  `StyleLayersAt` walks from the node to the root collecting declarations of
+  rules that match plus registered classes; `MergeCSS` merges them honouring
+  `!important` (and keeps the marker). Computed style would bake inherited
+  and initial values into a style and kill skin response.
+- **Round-trip criterion is not equality.** Filtering is permanent policy.
+  The tests are: every divergence is announced by the filter's report, and
+  export is a fixed point from the second pass on.
+- Chromium specifics in the editor: selection is read/written through
+  `shadowRoot.getSelection()`; the caret is refused in collapsible
+  whitespace (insert NBSP); `MutationObserver` records must be consumed from
+  the callback argument.
+- A title that "worked" in QA did so by accident (its class also existed as
+  a simple rule). When one sample works and its neighbour does not, find out
+  why the working one works.
+
+## Build system, watcher, modules
+
+- **The dev watcher decides by content hash, not by path or time window.**
+  The build rewrites watched files (catalogs, `*.inflections.json`,
+  `*.i18n.html`), so path-based ignore either loops or loses legitimate
+  edits. Hash is recorded at event time; `snapshotOutputs` after a build
+  covers **outputs only** — hashing sources there swallows an edit made
+  during the build. Events arriving mid-build are queued and re-evaluated.
+  Precondition: generators are deterministic.
+- **`go.work` is local-only and must never be published** in the module zip
+  (it broke `go build ./cmd/gen_i18n` from the module cache). Submodules use
+  `go.work` plus a `require` of a published wings; do not add local
+  `replace` directives. `buildGenI18n` runs with `GOWORK=off`.
+- `gen_i18n` is compiled from the wings version the **app's** `go.mod` pins,
+  because it must match the `wi18n`/`wsign` runtime.
+- Adding a method to an exported interface (`EditorCore`, …) is a **minor**
+  release, not a patch, even if plugins only receive it.
+- A freshly pushed tag may not be on the module proxy for a few seconds;
+  a `go install …@tag` failure right after tagging is that, not a broken
+  release.
+
+## Process rules that are easy to forget mid-task
+
+These are the user's standing rules for this repository:
+
+- The agreed plan is what is authorized. If the approach has to change,
+  stop and discuss; an unanswered question is not consent.
+- Explain from fundamentals, defining a term or file before using it.
+- Public input validation returns `error`; it does not panic.
+- Every feature updates README, CHANGELOG, the authoring-kit skills and
+  `AGENTS.md`, not only the code.
+- Commit messages: short, in English, shown for approval **before**
+  committing. Commit and stop — pushing and tagging are done by the user.
+- Never tag a commit whose CHANGELOG still says `Unreleased`.
+- At the end of a task with many edits: `grafia update <edited files>` once.
