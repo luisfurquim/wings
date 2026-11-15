@@ -167,6 +167,13 @@ Do not propose a private cascade or selector engine.
   the face added LAST wins the browser's matching. Do not give it a URL, persist its bytes in `Content()`
   (rebuilt per keystroke), or send them to a server — the user ruled that
   out for licensing reasons unless encrypted per user.
+- **The font store in OPFS shares the origin's quota with the app**, hence
+  its own cap and a replaceable pruner (`wtext/docfontstore.go`). The
+  pruner is app code: `planDocFontPrune` calls it under `jsguard` with a
+  copy and accepts only checksums that exist. Last use lives in
+  `index.json` because reading a file does not change its mtime. Store
+  goroutines are serialized by a channel gate (they wait on promises while
+  holding it — never take it from a JS-invoked callback).
 - **Document-font installs are asynchronous**: the faces are loaded first
   and added to `document.fonts` only by `activate`, after the registry
   accepted the font; a load counter per editor makes an install that

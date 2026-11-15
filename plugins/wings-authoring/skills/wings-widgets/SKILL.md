@@ -423,7 +423,12 @@ already do:
   private file system (OPFS) under its SHA-256 so a reload restores it, and
   the document only remembers a reference (`wt-cfg-wtdocfont.<id>`) —
   nothing goes to a server, and you should not copy these files to one: a
-  book's font may not be yours to store. The book's file WINS over a store
+  book's font may not be yours to store. The store shares your origin's
+  quota, so it is capped (256 MiB; `wtext.SetDocFontStoreLimit(bytes)`, 0 =
+  keep nothing) and pruned oldest-first, sparing fonts in use; supply your
+  own policy with `wtext.SetDocFontPruner(p)` where `p` implements
+  `Prune(files []wtext.StoredDocFont, maxBytes int64) []string`. The book's
+  file WINS over a store
   copy of the same family (installed, or remembered by URL): carrying the
   bytes was the book's choice and is what makes it read the same offline.
   An installed store copy is set aside and returns when the document

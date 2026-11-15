@@ -2223,6 +2223,18 @@ every keystroke. Nothing is sent to a server. A document opened in a browser
 that never held the file keeps its fallback font and says so; exporting it
 there says the book goes out without that font.
 
+That store shares the origin's quota with everything else the app keeps in
+the browser, so it has a cap of its own — 256 MiB unless the app calls
+`wtext.SetDocFontStoreLimit(bytes)` (0 keeps nothing between sessions). When
+a write puts the store over the cap it is pruned by a policy the app can
+replace with `wtext.SetDocFontPruner`: anything implementing
+`DocFontPruner.Prune(files, maxBytes)` and returning the checksums to
+delete. The default, `OldestDocFontsFirst`, deletes the least recently used
+files and spares the ones a loaded document is using. Whatever a policy
+answers is checked — it can only name font files that are in the store, and
+a policy that panics deletes nothing. A pruned font is not lost: its book
+still carries it, and importing the book again brings it back.
+
 The book's file wins over a store copy of the same family — one already
 installed, or one the document remembers by URL, as a book exported from
 here does. Whoever built the book chose to carry the bytes, which is what

@@ -29,7 +29,12 @@ per-commit record see the git log and tags.
   family: an installed one is set aside and returns when the document
   leaves, a later one is refused (`ErrFontHeldByDocument`). The stores
   remain the fallback, by family name, for a file that cannot be used. Also
-  exported: `SniffFontFormat`, `DocumentFontProperty`, `ErrDocFont`.
+  exported: `SniffFontFormat`, `DocumentFontProperty`, `ErrDocFont`. The
+  browser-side store has its own cap, because it shares the origin's quota
+  with the app's own data: 256 MiB by default, `SetDocFontStoreLimit` to
+  change it, and a replaceable pruning policy (`DocFontPruner`,
+  `SetDocFontPruner`; default `OldestDocFontsFirst`, which spares fonts in
+  use).
   `wtextepub` resolves each `@font-face` `url()` against the stylesheet
   that declares it, inside the archive only.
 

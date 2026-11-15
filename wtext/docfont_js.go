@@ -24,6 +24,7 @@ import (
 	"strings"
 	"sync"
 	"syscall/js"
+	"time"
 
 	"github.com/luisfurquim/wings/internal/jsguard"
 )
@@ -217,32 +218,179 @@ func openDocFontDir(create bool) (js.Value, error) {
 		map[string]any{"create": create})
 }
 
+// docFontIndexName is the last-use index file inside docFontDir. It can
+// never collide with a font file: those are named by 64 hex digits.
+const docFontIndexName = "index.json"
+
+// docFontStoreGate serializes the goroutines that touch the store from this
+// page, so two fonts finishing together do not interleave their
+// read-modify-write of the index. A channel, not a mutex: every holder
+// waits on promises while holding it.
+var docFontStoreGate = make(chan struct{}, 1)
+
 // storeDocFiles writes the files of an installed document font to the
-// private store, each under its checksum. Best effort: storage that is
-// full, absent or refused (some private-browsing modes) costs the font its
-// survival across a reload, nothing else — and says so.
+// private store, each under its checksum, marks them as just used, and
+// prunes the store if that put it over its cap. Best effort throughout:
+// storage that is full, absent or refused (some private-browsing modes)
+// costs the font its survival across a reload, nothing else — and says so.
 func storeDocFiles(srcs []WebFontSource) {
+	if DocFontStoreLimit() == 0 {
+		return // the app keeps no document fonts between sessions
+	}
 	files := make([]WebFontSource, len(srcs))
 	copy(files, srcs)
 	go func() {
+		docFontStoreGate <- struct{}{}
+		defer func() { <-docFontStoreGate }()
 		dir, err := openDocFontDir(true)
 		if err != nil {
 			G.Logf(1, "wtext: document fonts are kept for this session only: %v\n", err)
 			return
 		}
+		var used []string
 		for _, s := range files {
 			if s.sum == "" {
 				continue
 			}
 			// Already there? Same name means same bytes.
-			if _, err := callAwait("opfs lookup", dir, "getFileHandle", s.sum); err == nil {
-				continue
+			if _, err := callAwait("opfs lookup", dir, "getFileHandle", s.sum); err != nil {
+				if err := writeDocFontFile(dir, s.sum, s.Data); err != nil {
+					G.Logf(1, "wtext: a document font file was not stored and will not survive a reload: %v\n", err)
+					continue
+				}
 			}
-			if err := writeDocFontFile(dir, s.sum, s.Data); err != nil {
-				G.Logf(1, "wtext: a document font file was not stored and will not survive a reload: %v\n", err)
-			}
+			used = append(used, s.sum)
 		}
+		idx := touchDocFontIndex(dir, used)
+		pruneDocFontStore(dir, idx)
 	}()
+}
+
+// touchDocFontIndex records that the given files were used now and writes
+// the index back. It returns the index as it now stands.
+func touchDocFontIndex(dir js.Value, sums []string) docFontIndex {
+	idx := readDocFontIndex(dir)
+	if len(sums) == 0 {
+		return idx
+	}
+	now := time.Now().Unix()
+	for _, sum := range sums {
+		idx[sum] = now
+	}
+	if err := writeDocFontFile(dir, docFontIndexName, idx.encode()); err != nil {
+		G.Logf(1, "wtext: the document font store could not record what was used: %v\n", err)
+	}
+	return idx
+}
+
+func readDocFontIndex(dir js.Value) docFontIndex {
+	handle, err := callAwait("opfs lookup", dir, "getFileHandle", docFontIndexName)
+	if err != nil {
+		return docFontIndex{} // first use: there is no index yet
+	}
+	file, err := callAwait("opfs file", handle, "getFile")
+	if err != nil {
+		return docFontIndex{}
+	}
+	size, err := jsguard.Value("opfs size", func() int { return file.Get("size").Int() })
+	if err != nil || size <= 0 || size > maxDocFontIndexLen {
+		return docFontIndex{}
+	}
+	text, err := callAwait("opfs read", file, "text")
+	if err != nil {
+		return docFontIndex{}
+	}
+	return decodeDocFontIndex([]byte(text.String()))
+}
+
+// listDocFontStore enumerates the font files in the store. Anything not
+// named like a checksum is left alone and not counted — this code only
+// ever answers for the files it wrote.
+func listDocFontStore(dir js.Value, idx docFontIndex) ([]StoredDocFont, error) {
+	it, err := jsguard.Value("opfs list", func() js.Value { return dir.Call("values") })
+	if err != nil {
+		return nil, err
+	}
+	inUse := docFontsInUse()
+	var out []StoredDocFont
+	for n := 0; n < maxDocFontStoreEntries; n++ {
+		step, err := callAwait("opfs next", it, "next")
+		if err != nil {
+			return nil, err
+		}
+		entry, err := jsguard.Value("opfs entry", func() js.Value {
+			if step.Get("done").Bool() {
+				return js.Null()
+			}
+			return step.Get("value")
+		})
+		if err != nil {
+			return nil, err
+		}
+		if entry.IsNull() {
+			return out, nil
+		}
+		name, err := jsguard.Value("opfs name", func() string {
+			if entry.Get("kind").String() != "file" {
+				return ""
+			}
+			return entry.Get("name").String()
+		})
+		if err != nil || !sha256HexRE.MatchString(name) {
+			continue
+		}
+		file, err := callAwait("opfs file", entry, "getFile")
+		if err != nil {
+			continue
+		}
+		f, err := jsguard.Value("opfs stat", func() StoredDocFont {
+			return StoredDocFont{
+				Sum:      name,
+				Size:     int64(file.Get("size").Float()),
+				LastUsed: time.UnixMilli(int64(file.Get("lastModified").Float())),
+			}
+		})
+		if err != nil {
+			continue
+		}
+		if at, ok := idx[name]; ok {
+			f.LastUsed = time.Unix(at, 0)
+		}
+		f.InUse = inUse[name]
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// pruneDocFontStore brings the store back under its cap, deleting what the
+// app's policy (planDocFontPrune) chose.
+func pruneDocFontStore(dir js.Value, idx docFontIndex) {
+	files, err := listDocFontStore(dir, idx)
+	if err != nil {
+		G.Logf(1, "wtext: the document font store could not be listed, so it was not pruned: %v\n", err)
+		return
+	}
+	remove, over := planDocFontPrune(files)
+	if len(remove) == 0 && over == 0 {
+		return
+	}
+	for _, sum := range remove {
+		if _, err := callAwait("opfs remove", dir, "removeEntry", sum); err != nil {
+			G.Logf(1, "wtext: a stored document font could not be deleted: %v\n", err)
+			continue
+		}
+		delete(idx, sum)
+	}
+	if len(remove) > 0 {
+		G.Logf(1, "wtext: the document font store was over its cap; deleted %d file(s) — a document that used one gets it back when its book is imported again\n", len(remove))
+		if err := writeDocFontFile(dir, docFontIndexName, idx.encode()); err != nil {
+			G.Logf(1, "wtext: the document font store could not record what was deleted: %v\n", err)
+		}
+	}
+	if over > 0 {
+		G.Logf(1, "wtext: the document font store is still %d bytes over its cap (%d): what remains is in use, or the pruning policy kept it\n",
+			over, DocFontStoreLimit())
+	}
 }
 
 func writeDocFontFile(dir js.Value, name string, data []byte) error {
@@ -324,6 +472,8 @@ func (e *Editor) restoreDocumentFonts() {
 	}
 	load := docFontLoad(e)
 	go func() {
+		docFontStoreGate <- struct{}{}
+		defer func() { <-docFontStoreGate }()
 		dir, err := openDocFontDir(false)
 		if err != nil {
 			for _, ref := range refs {
@@ -332,6 +482,14 @@ func (e *Editor) restoreDocumentFonts() {
 			}
 			return
 		}
+		var read []string
+		// Reading does not change a file's modification time; the index is
+		// what tells the pruner these were used today.
+		defer func() {
+			if len(read) > 0 {
+				touchDocFontIndex(dir, read)
+			}
+		}()
 		for _, ref := range refs {
 			var faces []WebFontSource
 			for _, f := range ref.Faces {
@@ -341,6 +499,7 @@ func (e *Editor) restoreDocumentFonts() {
 						ref.Family, f.Style, f.Weight, err)
 					continue
 				}
+				read = append(read, f.Sum)
 				faces = append(faces, WebFontSource{Style: f.Style, Weight: f.Weight, Range: f.Range, Data: data})
 			}
 			if len(faces) == 0 {
