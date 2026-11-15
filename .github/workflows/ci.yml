@@ -24,6 +24,18 @@ jobs:
           go-version: '1.26.4'
       - run: go vet ./...
       - run: go test ./...
+      # wtextepub is a nested module: ./... stops at its go.mod, so the two
+      # steps above never see it. It is tested here against THIS tree (a
+      # throwaway workspace), not against the wings release its go.mod pins —
+      # that is what catches a change in wings breaking it. The pinned,
+      # workspace-less build is checked at release time (see CONTRIBUTING).
+      - name: wtextepub (nested module) against this tree
+        env:
+          GOWORK: ${{ runner.temp }}/go.work
+        run: |
+          go work init . ./wtextepub
+          go -C wtextepub vet ./...
+          go -C wtextepub test ./...
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.12.2

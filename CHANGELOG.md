@@ -10,6 +10,17 @@ per-commit record see the git log and tags.
 
 ## [Unreleased]
 
+### Fixed
+- **The `wtextepub` module was outside every check.** It is a nested
+  module, and `./...` stops at a nested `go.mod`: CI never ran its tests,
+  `go run ./cmd/build fuzz` never reached `FuzzOpen` and `FuzzFontFamilies`,
+  and `vulncheck` did not scan it. Its test double had in fact stopped
+  compiling against the tree when 0.28.0 added two methods to `EditorCore`,
+  unnoticed. `fuzz` and `vulncheck` now walk one shared module list
+  (`cmd/build/modules.go`, guarded by a test that compares it with the
+  `go.mod` files in the tree), CI tests `wtextepub` against the tree, and the
+  test double is complete again. No change to the library.
+
 ### Changed
 - **Contributor skill `wings-dev-pitfalls` versioned**
   (`.claude/skills/wings-dev-pitfalls`): the build/test/lint matrix for both

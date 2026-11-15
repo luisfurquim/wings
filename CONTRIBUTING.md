@@ -57,6 +57,7 @@ locally. From the repo root:
 ```sh
 go vet ./...
 go test ./...                        # also replays the committed fuzz corpus
+go -C wtextepub test ./...           # nested module: ./... does not reach it
 ./run-wasm-tests.sh                  # the js/wasm tests, under Node
 golangci-lint run ./...              # native
 GOOS=js GOARCH=wasm golangci-lint run ./...
@@ -79,7 +80,14 @@ names, which are silent no-ops at runtime, and regenerates the i18n catalogs.
 
 Two extra targets are not part of `all` because they need network or time:
 `vulncheck` (govulncheck over every module, run before a release) and `fuzz`
-(runs each `Fuzz*` target for a budget).
+(runs each `Fuzz*` target for a budget, in every module). Both walk the one
+module list in `cmd/build/modules.go`; a test fails if a `go.mod` appears in
+the tree that the list does not name.
+
+A pattern like `./...` stops at a nested module's `go.mod`. `wtextepub` is the
+one nested module with native tests, hence its own line above — with the local
+`go.work` it runs against your working tree, which is what tells you a change
+in `wings` broke it.
 
 ## AI-assisted sessions
 

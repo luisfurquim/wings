@@ -29,17 +29,19 @@ func (f *fakeCore) HasClass(wtext.Selection, string) (bool, error) {
 func (f *fakeCore) ClassSpanned(wtext.Selection, string) (bool, error) {
 	return false, nil
 }
-func (f *fakeCore) Classes() []string                             { return nil }
-func (f *fakeCore) ClassCSS(string) (string, bool)                { return "", false }
-func (f *fakeCore) ClassesAt(wtext.Selection) ([]string, error)   { return nil, nil }
-func (f *fakeCore) Wrap(wtext.Selection, wtext.Mark) error        { return nil }
-func (f *fakeCore) Unwrap(wtext.Selection, string) error          { return nil }
-func (f *fakeCore) SetBlock(wtext.Selection, string) error        { return nil }
-func (f *fakeCore) ApplyClass(wtext.Selection, string) error      { return nil }
-func (f *fakeCore) RemoveClass(wtext.Selection, string) error     { return nil }
-func (f *fakeCore) DefineClass(string, string) error              { return nil }
-func (f *fakeCore) Config(string) string                          { return "" }
-func (f *fakeCore) SetConfig(string, string) error                { return nil }
-func (f *fakeCore) Replace(wtext.Selection, wtext.Fragment) error { return nil }
-func (f *fakeCore) Delete(wtext.Selection) error                  { return nil }
-func (f *fakeCore) Txn(fn func(wtext.EditorCore) error) error     { return fn(f) }
+func (f *fakeCore) Classes() []string                               { return nil }
+func (f *fakeCore) ClassCSS(string) (string, bool)                  { return "", false }
+func (f *fakeCore) ClassesAt(wtext.Selection) ([]string, error)     { return nil, nil }
+func (f *fakeCore) StyleLayersAt(wtext.Selection) ([]string, error) { return nil, nil }
+func (f *fakeCore) IsDocumentClass(string) bool                     { return false }
+func (f *fakeCore) Wrap(wtext.Selection, wtext.Mark) error          { return nil }
+func (f *fakeCore) Unwrap(wtext.Selection, string) error            { return nil }
+func (f *fakeCore) SetBlock(wtext.Selection, string) error          { return nil }
+func (f *fakeCore) ApplyClass(wtext.Selection, string) error        { return nil }
+func (f *fakeCore) RemoveClass(wtext.Selection, string) error       { return nil }
+func (f *fakeCore) DefineClass(string, string) error                { return nil }
+func (f *fakeCore) Config(string) string                            { return "" }
+func (f *fakeCore) SetConfig(string, string) error                  { return nil }
+func (f *fakeCore) Replace(wtext.Selection, wtext.Fragment) error   { return nil }
+func (f *fakeCore) Delete(wtext.Selection) error                    { return nil }
+func (f *fakeCore) Txn(fn func(wtext.EditorCore) error) error       { return fn(f) }

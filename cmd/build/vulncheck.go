@@ -44,7 +44,7 @@ func vulncheck(root string) error {
 		{"native", nil, nil},
 		{"js packages", []string{"GOOS=js", "GOARCH=wasm"}, []string{"-scan=package"}},
 	}
-	for _, mod := range []string{".", "example", "live-demo", filepath.Join("helpers", "wlate")} {
+	for _, mod := range repoModules {
 		dir := filepath.Join(root, mod)
 		for _, pass := range passes {
 			pkgs, err := listPackages(dir, pass.env)
