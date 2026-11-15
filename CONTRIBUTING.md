@@ -81,6 +81,19 @@ Two extra targets are not part of `all` because they need network or time:
 `vulncheck` (govulncheck over every module, run before a release) and `fuzz`
 (runs each `Fuzz*` target for a budget).
 
+## AI-assisted sessions
+
+`.claude/skills/` holds the skills an AI assistant loads when working **on**
+this repository: the `sec-*` set (the secure-coding practices the codebase
+follows) and `wings-dev-pitfalls` (the build/test/lint matrix above, where
+diagnostics show up, and the traps already paid for — trigger dispatch, the
+i18n re-bind, the w-text document stylesheet, the watcher). They are plain
+Markdown and worth a read by humans too. When a debugging session uncovers a
+new trap specific to this codebase, add it to `wings-dev-pitfalls`.
+
+The skills for people building apps **with** WINGS are a separate set, shipped
+in `plugins/wings-authoring/`.
+
 ## Repository layout
 
 The root module is `github.com/luisfurquim/wings`. Several directories are

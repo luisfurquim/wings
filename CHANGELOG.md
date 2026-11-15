@@ -8,6 +8,15 @@ bumps may carry breaking changes).
 This is a curated history — release highlights, not every patch. For the full
 per-commit record see the git log and tags.
 
+## [Unreleased]
+
+### Changed
+- **Contributor skill `wings-dev-pitfalls` versioned**
+  (`.claude/skills/wings-dev-pitfalls`): the build/test/lint matrix for both
+  targets, where diagnostics show up, and the traps this codebase has already
+  paid for, written down for AI-assisted sessions working on WINGS itself.
+  `CONTRIBUTING.md` now points at `.claude/skills/`. No change to the library.
+
 ## [0.28.0] — 2026-08-02
 
 ### Fixed
