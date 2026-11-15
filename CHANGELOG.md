@@ -38,6 +38,33 @@ per-commit record see the git log and tags.
   `wtextepub` resolves each `@font-face` `url()` against the stylesheet
   that declares it, inside the archive only.
 
+### Changed
+- **A document's styles are saved the way the editor renders them.** A
+  named style applies with the Word split — character declarations on a
+  span over the range, paragraph declarations on the blocks — but was saved
+  as one `.name { … }` rule, which plain CSS applies whole to whatever
+  carries the class. The saved document and the exported book therefore
+  did not look like the editor: a paragraph carrying the class for its
+  alignment, with the font on a selection, showed the font on the whole
+  paragraph (and compounded on the selection, `2em` becoming `4em`).
+  `Content()` now writes `span.name { … }` and `p.name, h1.name, … { … }`,
+  and lists the named styles in the reserved property `wt-cfg-wtext.styles`.
+  **Compatibility:** the string `Content()` returns changes for every
+  document with styles, so a comparison against stored copies reports each
+  as modified once; documents saved by earlier versions (no such property)
+  open unchanged and are rewritten in the new form; `SetConfig` refuses the
+  key `wtext.styles`. New: `StyleListProperty`, `EmptyStyleList`.
+- **A book's plain class rules keep their CSS meaning on import.**
+  `<p class="title">` with `.title { font-size: 2em }` — the commonest
+  shape in an EPUB — came in as a named style and the paragraph lost the
+  character half. `wtextepub` now marks a document that carries no style
+  list as foreign, and its plain class rules are document rules, rendered
+  verbatim. **Consequences:** a foreign book's plain classes no longer
+  appear in the style picker (make a style from text that wears one with
+  ✎); and a book exported by 0.28 or earlier, re-imported, is read as
+  every reader reads it — styles as document rules, a partially applied
+  style showing on the whole paragraph.
+
 ### Fixed
 - **Editing an imported book no longer strips its formatting.** A class
   that a preserved document rule selects on — the `haikai` of `p.haikai`,

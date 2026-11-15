@@ -275,3 +275,48 @@ func FuzzFontFaces(f *testing.F) {
 		}
 	})
 }
+
+// TestForeignBookIsMarked: a book that does not say which of its rules are
+// this editor's named styles gets an empty style list, which is what makes
+// the editor read its plain ".title" rule as the book's own rule — styling
+// the paragraph that carries the class — instead of as a named style whose
+// character half only reaches spans. A book that already carries a list
+// (one this editor exported) is left as it says.
+func TestForeignBookIsMarked(t *testing.T) {
+	const marker = `<meta name="wt-cfg-` + wtext.StyleListProperty + `" content="`
+	book, err := Open(fontBook(t, `.titulo { font-size: 2em }`, map[string][]byte{"css/book.css": []byte("p { margin: 0 }")}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := book.Document(book.Chapters()[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(doc, marker+wtext.EmptyStyleList+`"/>`) {
+		t.Errorf("a foreign book's document is not marked with an empty style list:\n%s", doc)
+	}
+
+	// A document this editor wrote, through Build and back.
+	own := `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>
+span.destaque { font-size: 2em }
+p.destaque, h1.destaque { text-align: center }
+</style>` + marker + `2:destaque"/></head><body><p class="destaque">a <span class="destaque">b</span></p></body></html>`
+	epub, err := Build(own, "pt-BR", "Doc", Config{Title: "Doc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := Open(epub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err = back.Document(back.Chapters()[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(doc, marker); n != 1 || !strings.Contains(doc, marker+`2:destaque"/>`) {
+		t.Errorf("this editor's own list did not survive the book round trip intact (%d markers):\n%s", n, doc)
+	}
+	if !strings.Contains(doc, "span.destaque { font-size: 2em }") || !strings.Contains(doc, "p.destaque, h1.destaque { text-align: center }") {
+		t.Errorf("the split rules did not survive the book round trip:\n%s", doc)
+	}
+}

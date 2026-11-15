@@ -451,6 +451,20 @@ Classes apply with the **Word split**: character declarations become
 `<span class>` on the exact range, paragraph declarations mark the touched
 blocks. A `span` may exist only while carrying a registered class.
 
+`Content()` saves a named style the way it is rendered — `span.name { … }`
+plus `p.name, h1.name, … { … }` — and lists the named styles in the
+reserved property `wt-cfg-wtext.styles` (`2:name1 name2`), so the saved HTML
+looks the same outside the editor. Consequences for app code: the string
+`Content()` returns changed form in this version (a "modified?" comparison
+against stored copies fires once per styled document); documents without
+the property are legacy and load unchanged (plain `.name` = named style);
+never write `wtext.styles` yourself (`SetConfig` refuses it). HTML from
+elsewhere that you pass to `SetContent` keeps plain-CSS meaning for its
+`.name` rules only if you add
+`<meta name="wt-cfg-wtext.styles" content="2:">` (`wtext.EmptyStyleList`);
+the EPUB importer does this for you, which is why a foreign book's classes
+format its text but do not appear in the style picker.
+
 To customize, register your own `wtext.Profile` (toolbar/edition/clipboard
 plugins) and select it by name:
 

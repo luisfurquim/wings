@@ -52,6 +52,12 @@ type Editor struct {
 	// the paragraph first.
 	docRules   []epubhtml.SheetRule
 	docClasses map[string]bool
+	// styleList is the StyleListProperty value of the document being
+	// loaded ("" when it has none): which rules of its sheet are named
+	// styles in the split form (see sheetform.go). It is consumed by
+	// adoptDocClasses and never lives in e.config — Content writes the
+	// property afresh from the styles the document uses.
+	styleList string
 
 	// config is the document-property store (see EditorCore.Config): it
 	// persists inside Content()'s head and reloads in SetContent.
@@ -386,10 +392,19 @@ func (e *Editor) rangeFor(s Selection) (js.Value, error) {
 func (e *Editor) Content() string {
 	var sb strings.Builder
 	sb.WriteString("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"/>")
-	if rules := e.usedClassRules(); rules != "" {
+	if rules, styles := e.usedClassRules(); rules != "" {
 		sb.WriteString("<style>\n")
 		sb.WriteString(rules)
 		sb.WriteString("</style>")
+		// The list of named styles, and with it the statement that the
+		// rules above are in the split form (sheetform.go). Class names
+		// carry nothing an attribute needs escaped (ValidClassName).
+		list, left := encodeStyleList(styles)
+		if len(left) > 0 {
+			G.Logf(1, "wtext: %d named style(s) do not fit the style list and will reopen as document rules: %s\n",
+				len(left), strings.Join(left, ", "))
+		}
+		sb.WriteString(`<meta name="wt-cfg-` + StyleListProperty + `" content="` + list + `"/>`)
 	}
 	sb.WriteString(e.configMetas())
 	sb.WriteString("</head><body>")
@@ -474,6 +489,14 @@ func (e *Editor) adoptDocConfig(parsed js.Value) {
 		if c := m.Call("getAttribute", "content"); c.Truthy() {
 			val = c.String()
 		}
+		if name == "wt-cfg-"+StyleListProperty {
+			// Not a property plugins see: it describes the sheet being
+			// loaded, and adoptDocClasses is its only reader.
+			if len(val) <= MaxConfigValueLen {
+				e.styleList = val
+			}
+			continue
+		}
 		if err := e.SetConfig(strings.TrimPrefix(name, "wt-cfg-"), val); err != nil {
 			G.Logf(1, "wtext: dropping stored config %q: %v\n", name, err)
 		}
@@ -510,10 +533,11 @@ func (e *Editor) DocText() string {
 }
 
 // usedClassRules renders the styles the tree still references, in the
-// persistable logical form: the document's own preserved rules first, in
-// source order, then the registered classes as one unsplit rule each,
-// sorted.
-func (e *Editor) usedClassRules() string {
+// persisted form: the document's own preserved rules first, in source
+// order, then each registered class as the split pair the editor renders
+// it as (sheetform.go), sorted. names lists those classes — what
+// StyleListProperty will say are named styles.
+func (e *Editor) usedClassRules() (rules string, styles []string) {
 	els := e.root.Call("querySelectorAll", "[class]")
 	used := map[string]bool{}
 	for i := 0; i < els.Get("length").Int(); i++ {
@@ -551,13 +575,9 @@ func (e *Editor) usedClassRules() string {
 		sb.WriteString(" }\n")
 	}
 	for _, n := range names {
-		sb.WriteString(".")
-		sb.WriteString(n)
-		sb.WriteString(" { ")
-		sb.WriteString(e.classes[n])
-		sb.WriteString(" }\n")
+		sb.WriteString(styleRules(n, e.classes[n]))
 	}
-	return sb.String()
+	return sb.String(), names
 }
 
 // SetContent replaces the document with html — hostile input like any
@@ -570,8 +590,9 @@ func (e *Editor) SetContent(html string) error {
 	parsed := js.Global().Get("DOMParser").New().
 		Call("parseFromString", html, "text/html")
 	e.config = map[string]string{} // a content load replaces the document's properties too
-	clearDocumentFontMarks()       // and the provenance marks of the document leaving
-	dropDocumentFonts(e, false)    // and the fonts it brought as its own files
+	e.styleList = ""
+	clearDocumentFontMarks()    // and the provenance marks of the document leaving
+	dropDocumentFonts(e, false) // and the fonts it brought as its own files
 	e.adoptDocConfig(parsed)
 	e.restoreWebFonts()
 	e.restoreDocumentFonts()
@@ -658,6 +679,7 @@ func (e *Editor) adoptDocClasses(parsed js.Value) {
 	adopted := 0
 	e.docRules = nil
 	e.docClasses = map[string]bool{}
+	var rules []epubhtml.SheetRule
 	for i := 0; i < styles.Get("length").Int(); i++ {
 		for _, rule := range epubhtml.ParseSheet(styles.Index(i).Get("textContent").String()) {
 			st.total++
@@ -665,42 +687,49 @@ func (e *Editor) adoptDocClasses(parsed js.Value) {
 				st.drop(rule.Selector, rule.Decls, rule.Drop)
 				continue
 			}
-			name, plain := strings.CutPrefix(rule.Selector, ".")
-			if plain && epubhtml.ValidClassName(name) == nil {
-				// A plain class is the one shape that can be more than
-				// rendered: the picker can apply and remove it by name, and a
-				// document this editor wrote round-trips through it.
-				if strings.HasPrefix(name, "wt-") && e.classDefined(name) {
-					st.reserved++ // the toolbar owns its own vocabulary
-					continue
-				}
-				if adopted >= maxDocClasses {
-					GCSS.Logf(1, "wtext: document sheet beyond %d named styles; the rest are kept as document rules\n",
-						maxDocClasses)
-				} else if err := e.DefineClass(name, rule.Decls); err != nil {
-					// Should not happen: FilterCSS's output is built to pass
-					// DefineClass (the property FuzzFilterCSS asserts it). Loud.
-					GCSS.Logf(1, "wtext: document style %q rejected: %v\n", name, err)
-					st.skipped++
-				} else {
-					adopted++
-					continue
-				}
-			}
-			if len(e.docRules) >= maxDocClasses {
-				st.drop(rule.Selector, rule.Decls,
-					fmt.Sprintf("beyond %d document rules", maxDocClasses))
+			rules = append(rules, rule)
+		}
+	}
+	// What each rule IS depends on the form the document was saved in
+	// (planSheet): named styles are the ones the picker can apply and
+	// remove by name; everything else is the document's own rule, rendered
+	// verbatim.
+	for _, item := range planSheet(rules, e.styleList) {
+		rule := item.Rule
+		if item.Name != "" {
+			if strings.HasPrefix(item.Name, "wt-") && e.classDefined(item.Name) {
+				st.reserved++ // the toolbar owns its own vocabulary
 				continue
 			}
-			e.docRules = append(e.docRules, rule)
-			for _, cls := range epubhtml.SelectorClasses(rule.Selector) {
-				// The wt- namespace is the toolbar's own vocabulary. A
-				// document naming one of those classes in a selector must not
-				// be able to make the walker carry it onto an element and so
-				// hand itself the editor's formatting.
-				if !strings.HasPrefix(cls, "wt-") && epubhtml.ValidClassName(cls) == nil {
-					e.docClasses[cls] = true
-				}
+			if adopted >= maxDocClasses {
+				GCSS.Logf(1, "wtext: document sheet beyond %d named styles; %q is not adopted\n",
+					maxDocClasses, item.Name)
+				st.skipped++
+				continue
+			}
+			if err := e.DefineClass(item.Name, item.CSS); err != nil {
+				// Should not happen: FilterCSS's output is built to pass
+				// DefineClass (the property FuzzFilterCSS asserts it). Loud.
+				GCSS.Logf(1, "wtext: document style %q rejected: %v\n", item.Name, err)
+				st.skipped++
+				continue
+			}
+			adopted++
+			continue
+		}
+		if len(e.docRules) >= maxDocClasses {
+			st.drop(rule.Selector, rule.Decls,
+				fmt.Sprintf("beyond %d document rules", maxDocClasses))
+			continue
+		}
+		e.docRules = append(e.docRules, rule)
+		for _, cls := range epubhtml.SelectorClasses(rule.Selector) {
+			// The wt- namespace is the toolbar's own vocabulary. A
+			// document naming one of those classes in a selector must not
+			// be able to make the walker carry it onto an element and so
+			// hand itself the editor's formatting.
+			if !strings.HasPrefix(cls, "wt-") && epubhtml.ValidClassName(cls) == nil {
+				e.docClasses[cls] = true
 			}
 		}
 	}

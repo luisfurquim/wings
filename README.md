@@ -1957,6 +1957,40 @@ name, two scoped rules, so a mid-paragraph range with an alignment-carrying
 style never silently loses it. A `<span>` may exist **only** while carrying a
 registered class; classless spans are dissolved by the canonicalizer.
 
+**The saved document says the same thing.** `Content()` writes each named
+style as the two rules the editor renders it as —
+
+```css
+span.title { font-size: 2em }
+p.title, h1.title, h2.title, … { text-align: center }
+```
+
+— and a document property, `wt-cfg-wtext.styles` (`2:` followed by the style
+names), listing which of the sheet's rules are named styles. So whatever
+shows the saved HTML outside the editor — your own page, an e-reader opening
+the exported book — shows what the editor shows. Up to 0.28 a style was
+saved as one `.title { … }` rule, which plain CSS applies whole to whatever
+carries the class: a paragraph that carried it for the alignment, with the
+font on a three-word selection, rendered the font on the entire paragraph
+outside the editor, and twice over on the selection (`2em` compounding to
+`4em`).
+
+What this changes for you:
+
+- **The string `Content()` returns is different** for any document with
+  styles. An app that compares it with a stored copy to decide "modified?"
+  sees every such document as changed once, the first time it is saved by
+  this version. The body markup is untouched.
+- **Old documents open as before.** One without `wt-cfg-wtext.styles` was
+  saved by an earlier version: its plain `.name` rules are named styles,
+  exactly as they were, and it is written back in the new form.
+- **`wtext.styles` is reserved**: `SetConfig` refuses it, plugins do not see
+  it, and the editor rewrites it on every `Content()`.
+- **HTML you hand to `SetContent` yourself** follows the same rule. If it
+  comes from somewhere else and its plain class rules should keep their CSS
+  meaning, add `<meta name="wt-cfg-wtext.styles" content="2:">` to its head
+  (`wtext.StyleListProperty`, `wtext.EmptyStyleList`).
+
 Write your own toolbar by composing the exported helpers (`ToggleMark`,
 `MarkActive`, `BlockCurrent`, `SwapClass`, `ClassPick`, `ClassToggle`,
 `ClassCurrent`, `ClassActive`, `ClassMarkToggle`, `ClassMarkActive`,
@@ -2135,12 +2169,29 @@ bounds — the same gate a paste faces. A chapter's linked stylesheets are
 followed INSIDE the book (never to the network) and merged into the
 document's head, where only rules the class registry accepts survive.
 
-A rule whose selector is a plain `.name` becomes a **named style** — the
-picker can apply and remove it, and a document this editor wrote
-round-trips through it. Every other rule a book carries — `p.haikai`,
-`span.dropcaps`, `.chtitle *`, which is how a stylesheet is ordinarily
-written — is kept as a **document rule**: its selector is checked, never
-interpreted, and travels verbatim into the editor's own `<style>`.
+Every rule a book from elsewhere carries — `.title`, `p.haikai`,
+`span.dropcaps`, `.chtitle *` — is kept as a **document rule**: its selector
+is checked, never interpreted, and travels verbatim into the editor's own
+`<style>`, so `<p class="title">` with `.title { font-size: 2em }` is a
+paragraph in double size, as its author wrote it. (Up to 0.28 a plain
+`.name` rule became a named style instead, whose character half reaches
+only spans — and the paragraph lost its font.) The importer says so by
+marking the document with an empty style list; the named styles of a book
+this editor exported are recognized by the list it carries and come back as
+named styles.
+
+Two consequences worth knowing:
+
+- **A book's plain classes are not in the style picker.** They format the
+  text and can be inspected, but applying one to new text takes making a
+  style of it first — select text that wears it and press ✎, which captures
+  the document's rules.
+- **A book exported by wings 0.28 or earlier is read as any reader reads
+  it.** Those files carry styles as plain `.name` rules with no list, so on
+  import they are document rules with CSS meaning: not in the picker, and a
+  style that had been applied to part of a paragraph shows on the whole
+  paragraph — which is what that file has looked like in every e-reader all
+  along. Re-export from the original document to get the new form.
 
 **The browser is what understands selectors.** Matching, specificity,
 source order and `!important` are delegated to it rather than

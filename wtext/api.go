@@ -562,6 +562,11 @@ func validateConfigKey(key string) error {
 	if key == "" || len(key) > MaxConfigKeyLen {
 		return fmt.Errorf("%w: %q", ErrConfigKey, key)
 	}
+	if key == StyleListProperty {
+		// The editor's own: it describes the form of the document's style
+		// sheet and is written by Content (see sheetform.go).
+		return fmt.Errorf("%w: %q is reserved", ErrConfigKey, key)
+	}
 	for _, r := range key {
 		if r <= ' ' || r == 0x7f || r == '"' || r == '\'' {
 			return fmt.Errorf("%w: %q", ErrConfigKey, key)

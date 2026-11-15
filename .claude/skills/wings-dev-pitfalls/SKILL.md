@@ -131,6 +131,15 @@ Do not propose a private cascade or selector engine.
   the class was stripped from the element. Classes referenced by document
   rules are kept via `epubhtml.SelectorClasses` → `Editor.docClasses`.
   `#id` rules never match — known limitation.
+- **A named style has two rules, in the editor AND in the saved document**
+  (`wtext/sheetform.go`): `span.X` + `p.X, h1.X, …`, with the named styles
+  listed in the reserved property `wtext.styles` (`2:` + names). A document
+  without the property is legacy (plain `.X` = named style); with it, a
+  plain `.X` is a DOCUMENT rule with browser semantics — that is how a
+  foreign book's `<p class="title">` keeps its font, and why `wtextepub`
+  adds an empty list to books that have none. Never emit `.X { all }` for a
+  named style again: outside the editor it styles the whole paragraph and
+  compounds `em` sizes on the span.
 - **Class survival is ONE question: `Editor.classStays`** (registered, or a
   document rule's hook). Three sites decide it — the policy walker
   (`filter.go`), the canonicalizer (`canon.go`, whole tree, after every

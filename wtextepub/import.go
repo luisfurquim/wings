@@ -261,6 +261,25 @@ func (b *Book) document(id string) (string, []bookFontFace, error) {
 		faces = appendFontFaces(faces, string(sheet), target)
 	}
 
+	// A document that does not say which of its rules are named styles of
+	// this editor did not come from it (or came from a version that wrote
+	// plain ".name" rules, which every reader has been showing with plain
+	// CSS meaning). Either way its sheet means what a browser says it
+	// means, and marking it with an empty style list is what tells the
+	// editor so: a plain ".title" rule then styles the paragraph that
+	// carries the class, as its author intended, instead of becoming a
+	// named style whose character half only reaches spans.
+	marked := false
+	for _, p := range props {
+		if p.name == docPropPrefix+wtext.StyleListProperty {
+			marked = true
+			break
+		}
+	}
+	if !marked {
+		props = append(props, prop{docPropPrefix + wtext.StyleListProperty, wtext.EmptyStyleList})
+	}
+
 	sb.WriteString("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"/>")
 	for _, p := range props {
 		sb.WriteString(`<meta name="`)
