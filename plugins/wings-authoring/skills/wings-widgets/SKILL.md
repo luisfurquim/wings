@@ -412,10 +412,25 @@ already do:
   properties ride the exported book as `wt-cfg-*` head metas, which is how
   a re-imported book brings back the webfonts it remembered — as store
   URLs re-followed through the allowlist, never as bytes. A FOREIGN book's
-  embedded `@font-face` is never installed from the file either: only its
-  family NAME is used, to ask the store for the same family
-  (`wtext.AddDocumentFont`, which marks the font `WebFont.Embedded`); a
-  family no store has installs nothing and the text keeps its fallback,
+  embedded font is installed from the book's OWN file
+  (`wtext.AddDocumentFontData` → `WebFont.FromDocument`), as a font that
+  belongs to that document: it leaves the registry and the page when the
+  editor loads another document, a style library never carries it, and an
+  export puts the same bytes back. The file is sniffed by magic number and
+  bounded (`MaxDocFontFileLen` per file; 64 files per document unless the
+  app calls `wtext.SetMaxDocFontFaces(n)` at start-up) and handed to the
+  browser's `FontFace`, never parsed in Go; it is kept in the browser's
+  private file system (OPFS) under its SHA-256 so a reload restores it, and
+  the document only remembers a reference (`wt-cfg-wtdocfont.<id>`) —
+  nothing goes to a server, and you should not copy these files to one: a
+  book's font may not be yours to store. The book's file WINS over a store
+  copy of the same family (installed, or remembered by URL): carrying the
+  bytes was the book's choice and is what makes it read the same offline.
+  An installed store copy is set aside and returns when the document
+  leaves; one arriving meanwhile gets `ErrFontHeldByDocument`. The stores
+  are the fallback, by family NAME (`wtext.AddDocumentFont`), only when the
+  file is unusable (obfuscated, too large, not a font); a family nobody can
+  provide keeps its fallback,
   with a console line saying which. Export embeds a font the document
   names in its own rules, so a book that came in with embedded fonts goes
   back out with them. Its item

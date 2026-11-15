@@ -203,6 +203,11 @@ func FuzzOpen(f *testing.F) {
 	if epub, err := Build(sampleWithProps, "pt-BR", "Capítulo 1", Config{Title: "Livro"}); err == nil {
 		f.Add(epub)
 	}
+	f.Add(fontBook(f, `@font-face{font-family:"X";src:url(../fonts/x.ttf)}`, map[string][]byte{
+		"css/book.css": []byte(`@font-face{font-family:"Y";src:url(y.woff2)}`),
+		"fonts/x.ttf":  fakeFont("\x00\x01\x00\x00", "x", 32),
+		"css/y.woff2":  fakeFont("wOF2", "y", 32),
+	}))
 	f.Add([]byte("PK\x03\x04 not really"))
 	f.Add([]byte{})
 	f.Fuzz(func(t *testing.T, data []byte) {
@@ -210,9 +215,21 @@ func FuzzOpen(f *testing.F) {
 		if err != nil {
 			return
 		}
-		for _, c := range book.Chapters() {
-			if _, err := book.Document(c.ID); err != nil {
+		for i, c := range book.Chapters() {
+			_, faces, err := book.document(c.ID)
+			if err != nil {
 				continue
+			}
+			if i < 4 {
+				// The font reader pulls further files out of the same
+				// hostile archive; bounded, so a few chapters are enough.
+				n := 0
+				for _, f := range book.fontFiles(faces).faces {
+					n += len(f)
+				}
+				if n > wtext.MaxDocFontFaces() {
+					t.Fatalf("%d font faces from one chapter, over the bound", n)
+				}
 			}
 		}
 	})

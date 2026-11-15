@@ -141,6 +141,7 @@ func New(root js.Value, p Profile) (*Editor, error) {
 // handles and the undo stack. The root stays in the document.
 func (e *Editor) Detach() {
 	e.unwire()
+	dropDocumentFonts(e, true) // the document's own fonts go with the editor
 	if e.observer.Truthy() {
 		e.observer.Call("disconnect")
 		e.observerFn.Release()
@@ -570,8 +571,10 @@ func (e *Editor) SetContent(html string) error {
 		Call("parseFromString", html, "text/html")
 	e.config = map[string]string{} // a content load replaces the document's properties too
 	clearDocumentFontMarks()       // and the provenance marks of the document leaving
+	dropDocumentFonts(e, false)    // and the fonts it brought as its own files
 	e.adoptDocConfig(parsed)
 	e.restoreWebFonts()
+	e.restoreDocumentFonts()
 	e.adoptDocClasses(parsed)
 	var f Fragment
 	if body := parsed.Get("body"); body.Truthy() {

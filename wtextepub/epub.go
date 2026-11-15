@@ -18,10 +18,12 @@ type Config struct {
 	Title     string
 	Author    string
 	Publisher string
-	// Fonts are webfont files to embed in the book — the store fonts the
-	// document actually uses, collected by the export action. Embedding
-	// is legitimate BECAUSE the stores are curated for libre catalogs
-	// (OFL/Apache); do not feed fonts of restrictive licenses here.
+	// Fonts are the font files to embed in the book. The Menu fills this
+	// with the installed fonts the document uses: store fonts (libre
+	// catalogs, OFL/Apache) and the fonts the document itself brought as
+	// files, which are only being returned to their own book. A caller
+	// building a Config by hand answers for the license of what it feeds
+	// here — embedding is redistribution.
 	Fonts []EmbeddedFont
 }
 
@@ -158,7 +160,8 @@ func fontPath(f EmbeddedFont, i int) string {
 	name := Filename(f.Family) // slug + ".epub"
 	name = strings.TrimSuffix(name, ".epub")
 	w := strings.ReplaceAll(f.Weight, " ", "-") // variable ranges: "100 900"
-	return fmt.Sprintf("fonts/%s-%s-%s-%d.%s", name, w, f.Style, i, fontExt(f.Format))
+	st := strings.ReplaceAll(f.Style, " ", "-") // "oblique 14deg"
+	return fmt.Sprintf("fonts/%s-%s-%s-%d.%s", name, w, st, i, fontExt(f.Format))
 }
 
 func fontExt(format string) string {
@@ -192,7 +195,22 @@ func fontFaceRule(f EmbeddedFont, path string) string {
 	}
 	return fmt.Sprintf(
 		"@font-face { font-family: %q; font-style: %s; font-weight: %s;%s src: url(%s) format(%q); }\n",
-		fam, f.Style, f.Weight, urange, path, fontExt(f.Format))
+		fam, f.Style, f.Weight, urange, path, fontFormatHint(f.Format))
+}
+
+// fontFormatHint is the name CSS gives a font format inside format(…),
+// which is not the file extension for the two sfnt flavours: a reader that
+// honours the hint skips a source whose hint it does not know, so
+// format("ttf") would cost the book its font.
+func fontFormatHint(format string) string {
+	switch fontExt(format) {
+	case "ttf":
+		return "truetype"
+	case "otf":
+		return "opentype"
+	default:
+		return fontExt(format)
+	}
 }
 
 // Filename derives a safe download name from the book title: letters and

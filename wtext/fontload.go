@@ -54,8 +54,9 @@ func AddFont(rawURL string, done func(family string, err error)) {
 			srcs = srcs[:maxFontVariants]
 		}
 		family := strings.ReplaceAll(p.family, `"`, "")
-		fonts := js.Global().Get("document").Get("fonts")
+		id := fontSlug(family)
 		loaded := srcs[:0]
+		var faces []js.Value
 		for _, s := range srcs {
 			data, err := fetchBytes(s.URL, MaxFontFileLen)
 			if err != nil {
@@ -68,8 +69,7 @@ func AddFont(rawURL string, done func(family string, err error)) {
 			if s.Range != "" {
 				desc["unicodeRange"] = s.Range
 			}
-			face := js.Global().Get("FontFace").New(family, u8, desc)
-			fonts.Call("add", face)
+			faces = append(faces, js.Global().Get("FontFace").New(family, u8, desc))
 			s.Data = data
 			loaded = append(loaded, s)
 		}
@@ -77,8 +77,22 @@ func AddFont(rawURL string, done func(family string, err error)) {
 			finish("", fmt.Errorf("%w: no variant loaded", ErrFontCSS))
 			return
 		}
+		// The fetches above took their time, and a document may have been
+		// imported meanwhile bringing this very family in its own file. Its
+		// file stands — and the check sits right here, with nothing that
+		// waits between it and the faces reaching the page, because a face
+		// added later wins the browser's font matching: store faces slipped
+		// in after the document's would quietly render instead of them.
+		if documentHoldsFont(id) {
+			finish("", fmt.Errorf("%w: %q", ErrFontHeldByDocument, family))
+			return
+		}
+		fonts := js.Global().Get("document").Get("fonts")
+		for _, face := range faces {
+			fonts.Call("add", face)
+		}
 		err = registerWebFont(WebFont{
-			ID:     fontSlug(family),
+			ID:     id,
 			Label:  family,
 			Family: `"` + family + `"`,
 			// The store's CANONICAL css URL, not the raw string dropped:

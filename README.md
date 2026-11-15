@@ -2189,17 +2189,58 @@ An exported sheet is therefore allowed to differ from the imported one by
 exactly what the import reported dropping — and by nothing else. What was
 refused was refused on purpose and does not reappear; from the second
 pass on, the pipeline is the identity.
-A font a foreign book embeds is never installed from the book: its bytes
-are a binary of unknown origin, and the stores' curated libre catalogs are
-what make a font legitimate to carry into the next export. What the book's
-`@font-face` buys is the family NAME, which the import asks the store for
-(`wtext.AddDocumentFont`) — so a book set in a libre font opens with that
-font, marked as one the document brought (`WebFont.Embedded`), and an
-export embeds it again, because the document names the family in its own
-rules. A family no store has installs nothing and the text keeps the
-fallback its rules name, with a line in the console saying so — the
-difference between a fallback and a mystery. A book exported from here
-needs none of this: it carries its fonts as store URLs in its properties.
+A font a foreign book embeds is installed **from the book's own file**, as
+a font that belongs to that document (`wtext.AddDocumentFontData`,
+`WebFont.FromDocument`). A face that was bought, commissioned or simply
+never published in a libre catalog has no store copy to ask for, and a book
+that loses its face on the way in is not the book any more. What keeps this
+from moving a font of unknown license out of one work and into another is
+ownership:
+
+- the font leaves the registry, the face picker and the page when the
+  editor loads another document;
+- it has no store URL, so nothing that travels by reference can carry it —
+  a style library file skips it;
+- an export embeds it because the document's rules still name the family,
+  and the bytes go back exactly as they came — neither subset nor converted
+  — with a console line saying the font was returned to its book.
+
+The file is checked by magic number (never by extension or declared media
+type) and bounded: `wtext.MaxDocFontFileLen` (2 MiB) per file, and 64 files
+per document — a store family alone is several per-script subset files —
+which the app may change with `wtext.SetMaxDocFontFaces(n)` (0 closes the
+document-font door and leaves the stores open); wings does not parse it — it goes to the browser's
+`FontFace` API, whose sanitizer has the last word, and a file the browser
+rejects is neither installed nor exported. Its `url()` is resolved against
+the stylesheet that declares it and only inside the archive: importing does
+not go to the network for a font.
+
+So that a reload does not cost the document its font, the file is kept in
+the browser's Origin Private File System under its SHA-256, and the document
+remembers a short reference (`wt-cfg-wtdocfont.<id>`: family, descriptors,
+checksum) — never the bytes, which would be megabytes of base64 rebuilt on
+every keystroke. Nothing is sent to a server. A document opened in a browser
+that never held the file keeps its fallback font and says so; exporting it
+there says the book goes out without that font.
+
+The book's file wins over a store copy of the same family — one already
+installed, or one the document remembers by URL, as a book exported from
+here does. Whoever built the book chose to carry the bytes, which is what
+lets it read the same with no network, and that choice is honoured. An
+installed store copy is set aside and comes back when the document leaves;
+one arriving while the document is loaded is refused
+(`wtext.ErrFontHeldByDocument`).
+
+The stores remain the fallback, asked by family NAME
+(`wtext.AddDocumentFont`), for a family whose file cannot be used — an
+obfuscated font, as many commercial EPUBs ship, fails the magic number. A
+family nobody can provide installs nothing and the text keeps the fallback
+its rules name, with a line in the console saying so — the difference
+between a fallback and a mystery.
+
+Known limit: the font registry is one per page, so with two `w-text` on the
+same page the face picker of one lists the font the other's document
+brought.
 The
 portable half (`Build`, `Filename`, `Open`, `Book.Document`) is unit-tested
 natively — the tests unzip the output and feed every document to

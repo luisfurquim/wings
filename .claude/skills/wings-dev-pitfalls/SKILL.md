@@ -147,6 +147,27 @@ Do not propose a private cascade or selector engine.
   `shadowRoot.getSelection()`; the caret is refused in collapsible
   whitespace (insert NBSP); `MutationObserver` records must be consumed from
   the callback argument.
+- **Fonts have three doors, and one of them owns its font.** Store URL
+  (`AddFont`), store by family name (`AddDocumentFont`) and the document's
+  own bytes (`AddDocumentFontData`, `wtext/docfont.go`). A font from bytes
+  has `FromDocument` set and NO `StoreURL`: it is dropped by
+  `dropDocumentFonts` on `SetContent`/`Detach`, skipped by anything that
+  travels by reference (style library, `wtfont.*`), and re-embedded by the
+  export unchanged. It WINS over a store copy of the same family (user
+  decision: the book carrying the bytes is a choice, e.g. offline use); the
+  installed store copy is kept in `displaced` and restored on drop, and
+  `AddFont` re-checks `documentHoldsFont` right before adding faces, because
+  the face added LAST wins the browser's matching. Do not give it a URL, persist its bytes in `Content()`
+  (rebuilt per keystroke), or send them to a server — the user ruled that
+  out for licensing reasons unless encrypted per user.
+- **Document-font installs are asynchronous**: the faces are loaded first
+  and added to `document.fonts` only by `activate`, after the registry
+  accepted the font; a load counter per editor makes an install that
+  finishes after its document was replaced step aside.
+- **A probe that mutates the editor's DOM changes the document under
+  test.** Appending a helper `<span>` inside a paragraph to measure it made
+  the next export lose the paragraph's classes and the document's rules.
+  Measure on a canvas, or read computed style, without touching the tree.
 - A title that "worked" in QA did so by accident (its class also existed as
   a simple rule). When one sample works and its neighbour does not, find out
   why the working one works.

@@ -2,10 +2,12 @@ package wtext
 
 // The webfont "store" system: a HARD-CODED allowlist of notoriously
 // trustworthy font providers with libre catalogs — the trust decision
-// lives here, in code, not in configuration. Fonts arrive through two
-// doors, both funneled through the same parser and the same origin
+// lives here, in code, not in configuration. Store fonts arrive through
+// two doors, both funneled through the same parser and the same origin
 // checks: the webdev calls AddFont (fontload.go, js) and the end user
-// drops a store URL into the face picker. A webdev can only SHRINK the
+// drops a store URL into the face picker. (A third door, for the font
+// files a document itself carries, lives in docfont.go and answers to
+// different rules: such a font belongs to its document.) A webdev can only SHRINK the
 // surface — DenyFontStore removes one store, DisableWebFonts closes the
 // whole feature — never add an origin the allowlist doesn't carry.
 // Licensing is an entry CRITERION of the list: both stores serve
@@ -60,6 +62,8 @@ type WebFontSource struct {
 	Range                 string // unicode-range, "" = all
 	URL                   string // where the file came from (store CDN)
 	Data                  []byte // the fetched bytes (display + EPUB embed)
+
+	sum string // SHA-256 of Data, hex — set for document fonts (docfont.go)
 }
 
 // WebFont is one font installed through a store, as the registry and the
@@ -71,20 +75,30 @@ type WebFont struct {
 	// StoreURL is the canonical store URL this font came from — the
 	// REFERENCE that can re-install it: it is what a document persists
 	// (so reopening it brings the font back) and what a style library
-	// file carries (so importing a style brings its font along). Fonts
-	// travel as this URL and never as bytes: the allowlist gets the final
-	// word again every time one is followed.
+	// file carries (so importing a style brings its font along). Store
+	// fonts travel as this URL and never as bytes: the allowlist gets the
+	// final word again every time one is followed. Empty for a font a
+	// document brought as its own file (FromDocument), which therefore
+	// travels nowhere by reference.
 	StoreURL string
 	Sources  []WebFontSource
 	// Embedded records that a DOCUMENT asked for this font by carrying it
-	// embedded (an imported EPUB), rather than a user picking it. What was
-	// installed is still the STORE's copy, matched by family name — the
-	// file's own bytes are never used — so this is provenance, not a
-	// different kind of font. It is session state: a document persists the
-	// store URL (see webFontCfgPrefix) and nothing else, which is enough
-	// to bring the font back, and what makes an export embed it is the
+	// embedded (an imported EPUB), rather than a user picking it. It is
+	// provenance, not a kind of font: what was installed may be the
+	// STORE's copy matched by family name, or the document's own file
+	// (then FromDocument is set too). It is session state, and nothing
+	// decides anything from it: what makes an export embed a font is the
 	// document naming the family in its own rules, not this flag.
 	Embedded bool
+	// FromDocument records that this font was installed from the bytes a
+	// document itself carries (AddDocumentFontData), not from a store: it
+	// has no StoreURL, it belongs to that document and it leaves the
+	// registry when the editor holding it loads something else. See
+	// docfont.go.
+	FromDocument bool
+
+	owner     any      // the editor whose document brought a FromDocument font
+	displaced *WebFont // the store copy a FromDocument font stands in front of
 }
 
 // fontStore is one hard-coded provider: how to recognize its URLs, where
@@ -300,16 +314,9 @@ const maxFontFamilyLen = 128
 // escaped into the query by the store's own URL builder, so nothing in it
 // can reach past the query parameter.
 func StoreURLForFamily(family string) (string, error) {
-	family = strings.TrimSpace(strings.Trim(strings.TrimSpace(family), `"'`))
-	if family == "" || len(family) > maxFontFamilyLen {
-		return "", fmt.Errorf("%w: %q", ErrFontFamily, family)
-	}
-	for _, r := range family {
-		// A family name is a name: letters, digits, spaces and the marks
-		// real font families use. Anything else is not one.
-		if r < 0x20 || strings.ContainsRune("\"'();{}<>\\", r) {
-			return "", fmt.Errorf("%w: %q", ErrFontFamily, family)
-		}
+	family, err := cleanFamilyName(family)
+	if err != nil {
+		return "", err
 	}
 	fontMu.Lock()
 	disabled := webFontsDisabled
@@ -326,6 +333,25 @@ func StoreURLForFamily(family string) (string, error) {
 		return "", ErrFontStoreDenied
 	}
 	return urls[0], nil
+}
+
+// cleanFamilyName unquotes and checks a family name that came out of a
+// document. Hostile input: bounded, and restricted to what a name can be,
+// since it travels into a store query, a FontFace constructor and the
+// @font-face rule of an exported book.
+func cleanFamilyName(family string) (string, error) {
+	family = strings.TrimSpace(strings.Trim(strings.TrimSpace(family), `"'`))
+	if family == "" || len(family) > maxFontFamilyLen {
+		return "", fmt.Errorf("%w: %q", ErrFontFamily, family)
+	}
+	for _, r := range family {
+		// A family name is a name: letters, digits, spaces and the marks
+		// real font families use. Anything else is not one.
+		if r < 0x20 || strings.ContainsRune("\"'();{}<>\\", r) {
+			return "", fmt.Errorf("%w: %q", ErrFontFamily, family)
+		}
+	}
+	return family, nil
 }
 
 // storeURLsFor lists the family's URL at every enabled store, in
@@ -361,13 +387,14 @@ func enabledStoreURLs(family string) ([]string, error) {
 // carries embedded, matched by family name, and marks it as one the
 // document brought (WebFont.Embedded).
 //
-// The embedded file itself is never installed: its bytes are a binary of
-// unknown origin handed to the browser's font engine, and the store's
-// curated catalog is what makes the font legitimate to carry onward. What
-// the document gets is the same family from the allowlist — or, when the
-// store does not have it, nothing, and the text falls back to the family
-// it names. Portable: with no browser behind it (the native toolchain)
-// this does nothing and reports success, like every other font door.
+// This door never touches the embedded file: it is for a family whose
+// file cannot be used (or was not supplied), and what the document gets is
+// the same family from the allowlist — or, when no store has it, nothing,
+// and the text falls back to the family it names. Installing the file the
+// document carries is AddDocumentFontData's job (docfont.go); an importer
+// tries that first and comes here as the fallback. Portable: with no
+// browser behind it (the native toolchain) this does nothing and reports
+// success.
 func AddDocumentFont(core EditorCore, family string, done func(err error)) {
 	finish := func(err error) {
 		if done != nil {
@@ -479,8 +506,9 @@ func webFontByID(id string) (WebFont, bool) {
 	return WebFont{}, false
 }
 
-// registerWebFont installs (or replaces, by ID) a loaded font and
-// notifies the watchers. Provenance is sticky: a font a document declared
+// registerWebFont installs (or replaces, by ID) a loaded STORE font and
+// notifies the watchers. It refuses a family the loaded document provides
+// from its own file (ErrFontHeldByDocument; see docfont.go). Provenance is sticky: a font a document declared
 // embedded (MarkDocumentFont, possibly before it finished installing)
 // keeps saying so across re-registrations.
 func registerWebFont(f WebFont) error {
@@ -492,6 +520,12 @@ func registerWebFont(f WebFont) error {
 	replaced := false
 	for i := range webFonts {
 		if webFonts[i].ID == f.ID {
+			if webFonts[i].FromDocument {
+				// The loaded document provides this family from its own
+				// file, and that stands while the document is loaded.
+				fontMu.Unlock()
+				return fmt.Errorf("%w: %q", ErrFontHeldByDocument, f.Label)
+			}
 			f.Embedded = f.Embedded || webFonts[i].Embedded
 			webFonts[i] = f
 			replaced = true

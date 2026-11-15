@@ -1,0 +1,360 @@
+//go:build js && wasm
+
+package wtext
+
+// The browser half of the document-font door (see docfont.go): hand the
+// bytes to the FontFace API, take them back when the document leaves, and
+// keep a copy in the Origin Private File System — the browser's own
+// per-origin storage, invisible to the page's network and to other
+// origins — so a reload can bring the font back.
+//
+// Nothing here goes to the network, and nothing is written anywhere but
+// this browser's private store: a font of unknown license that a user's
+// book carries is not this library's to copy onto a server.
+//
+// Everything that waits on a promise runs on its own goroutine. None of
+// it may be reached synchronously from a JS-invoked callback: the wait
+// would block the event loop that has to deliver the answer.
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"syscall/js"
+
+	"github.com/luisfurquim/wings/internal/jsguard"
+)
+
+// docFontDir is the OPFS directory holding document font files, one per
+// distinct file, named by the SHA-256 of its bytes. Content addressing
+// means a file is stored once however many documents carry it, and a file
+// read back can be proven to be the one that was written.
+const docFontDir = "wings-wtext-fonts"
+
+type docFaceKey struct {
+	owner any
+	id    string
+}
+
+var (
+	docFaceMu sync.Mutex
+	// docFaces holds the FontFace objects active in document.fonts for each
+	// document font, so they can be removed again.
+	docFaces = map[docFaceKey][]js.Value{}
+)
+
+func init() {
+	installDocFontFaces = installDocFaces
+	releaseDocFontFaces = releaseDocFaces
+	storeDocFontFiles = storeDocFiles
+}
+
+// awaitPromise blocks the calling goroutine until p settles.
+func awaitPromise(p js.Value) (js.Value, error) {
+	type result struct {
+		v   js.Value
+		err error
+	}
+	ch := make(chan result, 1)
+	var then, catch js.Func
+	then = js.FuncOf(func(_ js.Value, args []js.Value) any {
+		v := js.Undefined()
+		if len(args) > 0 {
+			v = args[0]
+		}
+		ch <- result{v: v}
+		return nil
+	})
+	catch = js.FuncOf(func(_ js.Value, args []js.Value) any {
+		msg := "promise rejected"
+		if len(args) > 0 {
+			// String(x) never throws on a value a promise can reject with,
+			// unlike calling a method the value may not have.
+			msg = js.Global().Get("String").Invoke(args[0]).String()
+		}
+		ch <- result{err: errors.New(msg)}
+		return nil
+	})
+	p.Call("then", then, catch)
+	r := <-ch
+	then.Release()
+	catch.Release()
+	return r.v, r.err
+}
+
+// callAwait calls a promise-returning method and waits for it. The call
+// itself is guarded: a browser without the API (or refusing it in this
+// context) throws, and a throw across syscall/js is a panic.
+func callAwait(op string, recv js.Value, method string, args ...any) (js.Value, error) {
+	p, err := jsguard.Value(op, func() js.Value { return recv.Call(method, args...) })
+	if err != nil {
+		return js.Undefined(), err
+	}
+	return awaitPromise(p)
+}
+
+func toUint8Array(data []byte) js.Value {
+	u8 := js.Global().Get("Uint8Array").New(len(data))
+	js.CopyBytesToJS(u8, data)
+	return u8
+}
+
+// installDocFaces builds a FontFace per file and waits for the browser to
+// parse it. A file the browser's sanitizer rejects fails here, with the
+// browser's own reason, and is left out — which is also what keeps it out
+// of a later export. Nothing is added to document.fonts until activate.
+func installDocFaces(owner any, id, family string, srcs []WebFontSource,
+	done func(loaded []WebFontSource, activate func(), err error)) {
+	go func() {
+		var (
+			loaded []WebFontSource
+			faces  []js.Value
+		)
+		for _, s := range srcs {
+			face, err := loadDocFace(family, s)
+			if err != nil {
+				G.Logf(1, "wtext: document font %q %s/%s: the browser refused the file: %v\n",
+					family, s.Style, s.Weight, err)
+				continue
+			}
+			loaded = append(loaded, s)
+			faces = append(faces, face)
+		}
+		if len(loaded) == 0 {
+			done(nil, nil, fmt.Errorf("%w: the browser accepted none of the files of %q", ErrDocFont, family))
+			return
+		}
+		activate := func() {
+			key := docFaceKey{owner, id}
+			docFaceMu.Lock()
+			old := docFaces[key]
+			docFaces[key] = faces
+			docFaceMu.Unlock()
+			if err := jsguard.Do("document.fonts", func() {
+				fonts := js.Global().Get("document").Get("fonts")
+				for _, f := range old {
+					fonts.Call("delete", f)
+				}
+				for _, f := range faces {
+					fonts.Call("add", f)
+				}
+			}); err != nil {
+				G.Logf(1, "wtext: document font %q: %v\n", family, err)
+			}
+		}
+		done(loaded, activate, nil)
+	}()
+}
+
+// loadDocFace constructs one FontFace from bytes and waits for its load.
+func loadDocFace(family string, s WebFontSource) (js.Value, error) {
+	var loading js.Value
+	face, err := jsguard.Value("FontFace", func() js.Value {
+		desc := map[string]any{"style": s.Style, "weight": s.Weight}
+		if s.Range != "" {
+			desc["unicodeRange"] = s.Range
+		}
+		f := js.Global().Get("FontFace").New(family, toUint8Array(s.Data), desc)
+		loading = f.Call("load")
+		return f
+	})
+	if err != nil {
+		return js.Undefined(), err
+	}
+	if _, err := awaitPromise(loading); err != nil {
+		return js.Undefined(), err
+	}
+	return face, nil
+}
+
+// releaseDocFaces removes the faces of the given document fonts from the
+// page.
+func releaseDocFaces(owner any, ids []string) {
+	var gone []js.Value
+	docFaceMu.Lock()
+	for _, id := range ids {
+		key := docFaceKey{owner, id}
+		gone = append(gone, docFaces[key]...)
+		delete(docFaces, key)
+	}
+	docFaceMu.Unlock()
+	if len(gone) == 0 {
+		return
+	}
+	if err := jsguard.Do("document.fonts.delete", func() {
+		fonts := js.Global().Get("document").Get("fonts")
+		for _, f := range gone {
+			fonts.Call("delete", f)
+		}
+	}); err != nil {
+		G.Logf(1, "wtext: releasing document fonts: %v\n", err)
+	}
+}
+
+// ── the browser's private store ─────────────────────────────────────────
+
+// openDocFontDir returns the OPFS directory of document fonts. With
+// create false a directory that was never made is an error — there is
+// nothing to read.
+func openDocFontDir(create bool) (js.Value, error) {
+	storage, err := jsguard.Value("navigator.storage", func() js.Value {
+		return js.Global().Get("navigator").Get("storage")
+	})
+	if err != nil {
+		return js.Undefined(), err
+	}
+	if !storage.Truthy() {
+		return js.Undefined(), errors.New("this browser offers no private file storage here")
+	}
+	root, err := callAwait("opfs root", storage, "getDirectory")
+	if err != nil {
+		return js.Undefined(), err
+	}
+	return callAwait("opfs directory", root, "getDirectoryHandle", docFontDir,
+		map[string]any{"create": create})
+}
+
+// storeDocFiles writes the files of an installed document font to the
+// private store, each under its checksum. Best effort: storage that is
+// full, absent or refused (some private-browsing modes) costs the font its
+// survival across a reload, nothing else — and says so.
+func storeDocFiles(srcs []WebFontSource) {
+	files := make([]WebFontSource, len(srcs))
+	copy(files, srcs)
+	go func() {
+		dir, err := openDocFontDir(true)
+		if err != nil {
+			G.Logf(1, "wtext: document fonts are kept for this session only: %v\n", err)
+			return
+		}
+		for _, s := range files {
+			if s.sum == "" {
+				continue
+			}
+			// Already there? Same name means same bytes.
+			if _, err := callAwait("opfs lookup", dir, "getFileHandle", s.sum); err == nil {
+				continue
+			}
+			if err := writeDocFontFile(dir, s.sum, s.Data); err != nil {
+				G.Logf(1, "wtext: a document font file was not stored and will not survive a reload: %v\n", err)
+			}
+		}
+	}()
+}
+
+func writeDocFontFile(dir js.Value, name string, data []byte) error {
+	handle, err := callAwait("opfs create", dir, "getFileHandle", name, map[string]any{"create": true})
+	if err != nil {
+		return err
+	}
+	w, err := callAwait("opfs open", handle, "createWritable")
+	if err != nil {
+		return err
+	}
+	if _, err := callAwait("opfs write", w, "write", toUint8Array(data)); err != nil {
+		return err
+	}
+	_, err = callAwait("opfs close", w, "close")
+	return err
+}
+
+// readDocFontFile reads one stored file back and proves it is the one the
+// reference names: its size is bounded before it is read, and its SHA-256
+// must equal its name. The store is this origin's own, but it is still a
+// place bytes come back from — treated as input, not as memory.
+func readDocFontFile(dir js.Value, sum string) ([]byte, error) {
+	handle, err := callAwait("opfs lookup", dir, "getFileHandle", sum)
+	if err != nil {
+		return nil, err
+	}
+	file, err := callAwait("opfs file", handle, "getFile")
+	if err != nil {
+		return nil, err
+	}
+	size, err := jsguard.Value("opfs size", func() int { return file.Get("size").Int() })
+	if err != nil {
+		return nil, err
+	}
+	if size <= 0 || size > MaxDocFontFileLen {
+		return nil, fmt.Errorf("stored font file is %d bytes (max %d)", size, MaxDocFontFileLen)
+	}
+	buf, err := callAwait("opfs read", file, "arrayBuffer")
+	if err != nil {
+		return nil, err
+	}
+	data, err := jsguard.Value("opfs copy", func() []byte {
+		u8 := js.Global().Get("Uint8Array").New(buf)
+		out := make([]byte, u8.Get("length").Int())
+		js.CopyBytesToGo(out, u8)
+		return out
+	})
+	if err != nil {
+		return nil, err
+	}
+	if got := sha256.Sum256(data); hex.EncodeToString(got[:]) != sum {
+		return nil, errors.New("stored font file does not match its checksum")
+	}
+	return data, nil
+}
+
+// restoreDocumentFonts re-installs the fonts a loaded document brought as
+// bytes in an earlier session (its wtdocfont.<id> properties), reading the
+// files back from the private store. A document opened in a browser that
+// never held them — another machine, cleared site data — keeps its
+// fallback font for that text, and the log names the family: the
+// formatting is intact, the file is simply not here.
+func (e *Editor) restoreDocumentFonts() {
+	var refs []docFontRef
+	for key, value := range e.config {
+		if !strings.HasPrefix(key, docFontCfgPrefix) {
+			continue
+		}
+		ref, err := decodeDocFontRef(value)
+		if err != nil {
+			G.Logf(1, "wtext: ignoring document font property %q: %v\n", key, err)
+			continue
+		}
+		refs = append(refs, ref)
+	}
+	if len(refs) == 0 {
+		return
+	}
+	load := docFontLoad(e)
+	go func() {
+		dir, err := openDocFontDir(false)
+		if err != nil {
+			for _, ref := range refs {
+				G.Logf(1, "wtext: the document uses its own font %q, whose file is not stored in this browser (%v); that text keeps its fallback font\n",
+					ref.Family, err)
+			}
+			return
+		}
+		for _, ref := range refs {
+			var faces []WebFontSource
+			for _, f := range ref.Faces {
+				data, err := readDocFontFile(dir, f.Sum)
+				if err != nil {
+					G.Logf(1, "wtext: document font %q %s/%s is not available in this browser: %v\n",
+						ref.Family, f.Style, f.Weight, err)
+					continue
+				}
+				faces = append(faces, WebFontSource{Style: f.Style, Weight: f.Weight, Range: f.Range, Data: data})
+			}
+			if len(faces) == 0 {
+				continue
+			}
+			if docFontLoad(e) != load {
+				return // another document was loaded while these were read
+			}
+			family := ref.Family
+			AddDocumentFontData(e, family, faces, func(err error) {
+				if err != nil {
+					G.Logf(1, "wtext: document font %q was not restored: %v\n", family, err)
+				}
+			})
+		}
+	}()
+}

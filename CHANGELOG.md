@@ -10,7 +10,33 @@ per-commit record see the git log and tags.
 
 ## [Unreleased]
 
+### Added
+- **An imported book keeps the fonts it carries in its own files.** A face
+  that exists in no libre catalog had no store copy to ask for, so the book
+  lost it on import. `wtext.AddDocumentFontData` installs the file the
+  document itself brings, as a font that BELONGS to that document
+  (`WebFont.FromDocument`): it leaves the registry, the face picker and the
+  page when the editor loads another document, a style library never
+  carries it, and an export embeds the same bytes back — unchanged — and
+  says so. The file is recognized by magic number and bounded
+  (`MaxDocFontFileLen` 2 MiB; 64 files per document by default, which the
+  app sets with `SetMaxDocFontFaces`), handed to
+  the browser's `FontFace` and never parsed by wings; a file the browser
+  rejects is neither installed nor exported. It is kept in the browser's
+  private file system under its SHA-256 so a reload restores it, the
+  document remembering only a reference (`wt-cfg-wtdocfont.<id>`); nothing
+  is sent to a server. The book's file wins over a store copy of the same
+  family: an installed one is set aside and returns when the document
+  leaves, a later one is refused (`ErrFontHeldByDocument`). The stores
+  remain the fallback, by family name, for a file that cannot be used. Also
+  exported: `SniffFontFormat`, `DocumentFontProperty`, `ErrDocFont`.
+  `wtextepub` resolves each `@font-face` `url()` against the stylesheet
+  that declares it, inside the archive only.
+
 ### Fixed
+- **Exported `@font-face` rules use the CSS format names.** A TrueType or
+  OpenType file was written with `format("ttf")` / `format("otf")`, which a
+  reader honouring the hint skips; they are now `truetype` / `opentype`.
 - **The `wtextepub` module was outside every check.** It is a nested
   module, and `./...` stops at a nested `go.mod`: CI never ran its tests,
   `go run ./cmd/build fuzz` never reached `FuzzOpen` and `FuzzFontFamilies`,

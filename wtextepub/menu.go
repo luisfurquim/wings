@@ -43,32 +43,15 @@ func (m Menu) ConfigSections() []wtext.ConfigSection {
 	}}
 }
 
-// usedWebFonts collects the store fonts the document actually uses, as
-// embeddable files. The store curation (libre catalogs) is what makes the
-// embed legitimate.
-//
-// A document uses a font in one of two ways, and both count. The picker
-// applies one through its `wt-ff-<id>` class, which shows up in the
-// markup. A document that arrived from somewhere else — an imported book
-// — names the family in its OWN rules instead (`font-family: "Lobster"`),
-// and its font was installed from the store by that name: a book that
-// came in with embedded fonts must go back out with them, or a round trip
-// through this editor would quietly strip a book of its typography.
-func usedWebFonts(content string) []EmbeddedFont {
-	used := fontUsage(content)
-	var out []EmbeddedFont
-	for _, wf := range wtext.InstalledWebFonts() {
-		if !used(wf.ID, wf.Label) {
-			continue
-		}
-		for _, s := range wf.Sources {
-			out = append(out, EmbeddedFont{
-				Family: wf.Label, Style: s.Style, Weight: s.Weight,
-				Range: s.Range, Format: s.Format, Data: s.Data,
-			})
-		}
+// reportDocumentFonts logs documentFontReport.
+func reportDocumentFonts(content string) {
+	returned, missing := documentFontReport(content)
+	for _, fam := range returned {
+		G.Logf(1, "wtextepub: export embeds %q — the font this document brought in its own file, put back unchanged\n", fam)
 	}
-	return out
+	for _, fam := range missing {
+		G.Logf(1, "wtextepub: the document uses its own font %q, but its file is not stored in this browser; the book is exported WITHOUT it\n", fam)
+	}
 }
 
 // bookConfig assembles the export-time Config from the document store
@@ -125,6 +108,7 @@ func (m Menu) MenuItems() []wtext.MenuItem {
 				content := core.Content()
 				cfg := m.bookConfig(core)
 				cfg.Fonts = usedWebFonts(content)
+				reportDocumentFonts(content)
 				b, err := Build(content, wings.Locale, name, cfg)
 				if err != nil {
 					return err

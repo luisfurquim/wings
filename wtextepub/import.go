@@ -182,16 +182,27 @@ func (b *Book) Chapters() []Chapter { return b.chapters }
 // so a chapter that arrives full of things a document may not hold simply
 // loses them there.
 func (b *Book) Document(id string) (string, error) {
+	doc, _, err := b.document(id)
+	return doc, err
+}
+
+// document is Document plus the @font-face rules the chapter's CSS
+// declares, each with the files its src names resolved to paths inside the
+// book. The paths are resolved HERE because this is the last point that
+// knows where each piece of CSS came from: a url() is relative to the
+// stylesheet that wrote it, and once the sheets are concatenated into the
+// document's single <style> that origin is gone.
+func (b *Book) document(id string) (string, []bookFontFace, error) {
 	if !b.has(id) {
-		return "", fmt.Errorf("%w: %q", ErrNoSuchChapter, id)
+		return "", nil, fmt.Errorf("%w: %q", ErrNoSuchChapter, id)
 	}
 	raw, err := b.read(id, MaxChapterBytes)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	doc, err := html.Parse(bytes.NewReader(raw))
 	if err != nil {
-		return "", fmt.Errorf("wtextepub: parsing %s: %w", id, err)
+		return "", nil, fmt.Errorf("wtextepub: parsing %s: %w", id, err)
 	}
 
 	var (
@@ -200,6 +211,7 @@ func (b *Book) Document(id string) (string, error) {
 		props []prop
 		body  *html.Node
 		links []string
+		faces []bookFontFace
 	)
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
@@ -208,6 +220,7 @@ func (b *Book) Document(id string) (string, error) {
 			case "style":
 				if n.FirstChild != nil {
 					appendCSS(&css, n.FirstChild.Data)
+					faces = appendFontFaces(faces, n.FirstChild.Data, id)
 				}
 				return
 			case "link":
@@ -245,6 +258,7 @@ func (b *Book) Document(id string) (string, error) {
 			continue // a missing or oversized stylesheet costs formatting, not the import
 		}
 		appendCSS(&css, string(sheet))
+		faces = appendFontFaces(faces, string(sheet), target)
 	}
 
 	sb.WriteString("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"/>")
@@ -265,7 +279,7 @@ func (b *Book) Document(id string) (string, error) {
 		sb.WriteString(xhtmlBody(body))
 	}
 	sb.WriteString("</body></html>")
-	return sb.String(), nil
+	return sb.String(), faces, nil
 }
 
 // importAction is the menu action: open the book, and load a document
@@ -287,7 +301,7 @@ func importAction(core wtext.EditorCore, data []byte) error {
 		return err
 	}
 	load := func(core wtext.EditorCore, id string) error {
-		doc, err := book.Document(id)
+		doc, faces, err := book.document(id)
 		if err != nil {
 			return err
 		}
@@ -297,7 +311,7 @@ func importAction(core wtext.EditorCore, data []byte) error {
 		// After the load, never before: SetContent replaces the document's
 		// properties, and a font remembered into the OLD document would go
 		// with it.
-		requestFonts(core, doc)
+		requestFonts(core, doc, book.fontFiles(faces))
 		return nil
 	}
 	chapters := book.Chapters()
@@ -334,17 +348,28 @@ func importAction(core wtext.EditorCore, data []byte) error {
 // the stores about — each is a network round trip.
 const maxDocumentFonts = 16
 
-// requestFonts asks the STORES for the fonts the imported document
-// carried embedded, by family name.
+// requestFonts installs the fonts the imported document carried embedded.
 //
-// The book's own font files are never installed. A font file is a binary
-// of unknown origin, and the store's curated libre catalog is what makes
-// a font legitimate to carry into the next export; so what a book's
-// `@font-face` buys here is only the NAME to ask the store for. A family
-// the store does not have installs nothing, and the text falls back — the
-// same as before this existed, except now it says so out loud, which is
-// the whole difference between a fallback and a mystery.
-func requestFonts(core wtext.EditorCore, doc string) {
+// The book's own files come first: files holds, per family, the font files
+// found inside the book that are worth handing to the browser (fontFiles),
+// and wtext.AddDocumentFontData installs them as fonts that BELONG to this
+// document — gone when another is loaded, never offered to a style library,
+// put back unchanged by the export. A book goes on looking like itself even
+// when its face exists in no catalog.
+//
+// The book's files win even over a store copy of the same family — one
+// already installed, or one the document remembers by URL (a book this
+// editor exported carries both). Whoever built the book chose to put the
+// bytes in it, and that is what makes it read the same with no network.
+//
+// The stores are the fallback, asked by family name, for a family the book
+// declares without a usable file: an obfuscated font, a file that is not a
+// font, one over the size bound.
+//
+// Either way the outcome is logged. A family nobody could provide leaves
+// the text in its fallback font, and saying so out loud is the whole
+// difference between a fallback and a mystery.
+func requestFonts(core wtext.EditorCore, doc string, files bookFonts) {
 	parts, err := splitContent(doc)
 	if err != nil {
 		return
@@ -354,22 +379,13 @@ func requestFonts(core wtext.EditorCore, doc string) {
 		installed[strings.ToLower(wf.Label)] = true
 	}
 	asked := 0
-	for _, family := range embeddedFontFamilies(parts.css) {
-		// Provenance first, whichever way this font arrives: installed
-		// already, arriving from the document's own store URL as the
-		// content load runs, or asked for by name below.
-		wtext.MarkDocumentFont(family)
-		if installed[strings.ToLower(family)] {
-			continue // already here: the same family the picker holds
-		}
+	askStore := func(name string) {
 		if asked >= maxDocumentFonts {
-			G.Logf(1, "wtextepub: import asks the stores for at most %d fonts; the rest keep their fallback\n",
-				maxDocumentFonts)
+			G.Logf(1, "wtextepub: import asks the stores for at most %d fonts; %q keeps its fallback\n",
+				maxDocumentFonts, name)
 			return
 		}
 		asked++
-		installed[strings.ToLower(family)] = true
-		name := family
 		wtext.AddDocumentFont(core, name, func(err error) {
 			if err != nil {
 				// "The stores could not provide it" — not "it does not
@@ -382,9 +398,196 @@ func requestFonts(core wtext.EditorCore, doc string) {
 					name, err)
 				return
 			}
-			G.Logf(1, "wtextepub: the book embeds %q; installed the stores' copy of it (the file's own font is never used)\n", name)
+			G.Logf(1, "wtextepub: the book embeds %q; installed the stores' copy of it\n", name)
 		})
 	}
+	for _, family := range embeddedFontFamilies(parts.css) {
+		// Provenance first, whichever way this font arrives: installed
+		// already, arriving from the document's own store URL as the
+		// content load runs, from the book's files or by name below.
+		wtext.MarkDocumentFont(family)
+		key := strings.ToLower(family)
+		name := family
+		faces := files.faces[key]
+		if len(faces) == 0 && installed[key] {
+			continue // no file to offer, and the picker already holds the family
+		}
+		installed[key] = true
+		if len(faces) == 0 {
+			if why := files.refused[key]; why != "" {
+				G.Logf(1, "wtextepub: the book's own file for %q cannot be used (%s); asking the font stores instead\n", name, why)
+			}
+			askStore(name)
+			continue
+		}
+		wtext.AddDocumentFontData(core, name, faces, func(err error) {
+			if err != nil {
+				G.Logf(1, "wtextepub: the book's own font %q was not installed (%v); asking the font stores instead\n", name, err)
+				askStore(name)
+				return
+			}
+			G.Logf(1, "wtextepub: the book embeds %q; installed its own font file(s), which belong to this document only\n", name)
+		})
+	}
+}
+
+// bookFontFace is one @font-face of a chapter's CSS: the family it
+// declares, its descriptors as written, and the files its src lists,
+// already resolved to paths inside the book (in the order written).
+type bookFontFace struct {
+	family, style, weight, urange string
+	paths                         []string
+}
+
+// bookFonts is what a chapter's @font-face rules yielded once the files
+// were read: per family (lowercased), the faces worth installing, and for a
+// family that yielded none, why not.
+type bookFonts struct {
+	faces   map[string][]wtext.WebFontSource
+	refused map[string]string
+}
+
+// maxFontSrcs bounds the url() entries considered per @font-face.
+const maxFontSrcs = 4
+
+// maxFontFaceRules bounds the @font-face rules read from one chapter's CSS:
+// room for every face the app allows a document (wtext.MaxDocFontFaces,
+// which the app may have raised) plus as many again that turn out
+// unusable, and never fewer than the families the stores may be asked for.
+func maxFontFaceRules() int {
+	return max(2*wtext.MaxDocFontFaces(), maxDocumentFonts*4)
+}
+
+var (
+	fontSrcRE        = regexp.MustCompile(`(?is)(?:^|[;\s])src\s*:\s*([^;}]+)`)
+	fontURLRE        = regexp.MustCompile(`(?is)url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']*))\s*\)`)
+	fontStyleDeclRE  = regexp.MustCompile(`(?is)font-style\s*:\s*([^;}]+)`)
+	fontWeightDeclRE = regexp.MustCompile(`(?is)font-weight\s*:\s*([^;}]+)`)
+	uniRangeDeclRE   = regexp.MustCompile(`(?is)unicode-range\s*:\s*([^;}]+)`)
+)
+
+// appendFontFaces reads the @font-face rules of one piece of CSS. base is
+// the book path of the file that CONTAINS the CSS — a stylesheet, or the
+// chapter itself for an inline <style> — which is what its url() values
+// are relative to. A url that does not resolve to a plain path inside the
+// archive (an absolute URL, a data: URI, a climb out of the root) is
+// dropped by resolveHref: importing does not go to the network, and a
+// font is read from the book or not at all.
+func appendFontFaces(faces []bookFontFace, css, base string) []bookFontFace {
+	limit := maxFontFaceRules()
+	for _, block := range fontFaceRE.FindAllStringSubmatch(css, limit) {
+		if len(faces) >= limit {
+			break
+		}
+		decl := fontFamilyRE.FindStringSubmatch(block[1])
+		if decl == nil {
+			continue
+		}
+		names := familyValues(decl[1])
+		if len(names) == 0 || isGenericFamily(names[0]) {
+			continue
+		}
+		face := bookFontFace{family: names[0]}
+		if m := fontStyleDeclRE.FindStringSubmatch(block[1]); m != nil {
+			face.style = strings.TrimSpace(m[1])
+		}
+		if m := fontWeightDeclRE.FindStringSubmatch(block[1]); m != nil {
+			face.weight = strings.TrimSpace(m[1])
+		}
+		if m := uniRangeDeclRE.FindStringSubmatch(block[1]); m != nil {
+			face.urange = strings.TrimSpace(m[1])
+		}
+		for _, src := range fontSrcRE.FindAllStringSubmatch(block[1], maxFontSrcs) {
+			for _, u := range fontURLRE.FindAllStringSubmatch(src[1], maxFontSrcs) {
+				if len(face.paths) >= maxFontSrcs {
+					break
+				}
+				href := u[1] + u[2] + u[3] // exactly one alternative matched
+				if p, ok := resolveHref(base, href); ok {
+					face.paths = append(face.paths, p)
+				}
+			}
+		}
+		faces = append(faces, face)
+	}
+	return faces
+}
+
+// fontFiles reads the files the @font-face rules name and keeps the ones
+// that are fonts: recognized by magic number (never by extension or by the
+// media type the manifest claims) and within wtext.MaxDocFontFileLen. For
+// each face the first usable file of its src list wins. Everything is
+// bounded — the faces kept, the distinct files read — and each file is
+// read once however many rules point at it.
+//
+// What this does NOT do is judge the font. The bytes go to the browser's
+// font sanitizer through wtext.AddDocumentFontData, which has the last
+// word; and an obfuscated font (common in commercial EPUBs — the first
+// bytes are scrambled on purpose) simply fails the magic number here and
+// falls back to the stores, like before.
+func (b *Book) fontFiles(faces []bookFontFace) bookFonts {
+	out := bookFonts{faces: map[string][]wtext.WebFontSource{}, refused: map[string]string{}}
+	type fileResult struct {
+		data []byte
+		why  string
+	}
+	read := map[string]fileResult{}
+	kept := 0
+	// Both bounds follow the app's setting: the faces kept, and the
+	// distinct files pulled out of the archive looking for them. Each read
+	// is itself bounded (wtext.MaxDocFontFileLen), so this caps the work a
+	// book made of @font-face rules pointing at junk can cause.
+	maxFaces := wtext.MaxDocFontFaces()
+	maxReads := 2 * maxFaces
+	for _, face := range faces {
+		key := strings.ToLower(face.family)
+		if kept >= maxFaces {
+			if len(out.faces[key]) == 0 {
+				out.refused[key] = fmt.Sprintf("this editor accepts %d font files per document", maxFaces)
+			}
+			continue
+		}
+		if len(face.paths) == 0 {
+			if len(out.faces[key]) == 0 {
+				out.refused[key] = "its @font-face names no file inside the book"
+			}
+			continue
+		}
+		for _, p := range face.paths {
+			res, done := read[p]
+			if !done {
+				if len(read) >= maxReads {
+					res = fileResult{why: "too many font files to look at"}
+				} else {
+					data, err := b.read(p, wtext.MaxDocFontFileLen)
+					switch {
+					case err != nil:
+						res = fileResult{why: err.Error()}
+					default:
+						if _, ok := wtext.SniffFontFormat(data); ok {
+							res = fileResult{data: data}
+						} else {
+							res = fileResult{why: p + " is not a font file this editor recognizes (it may be obfuscated)"}
+						}
+					}
+					read[p] = res
+				}
+			}
+			if res.data == nil {
+				if len(out.faces[key]) == 0 {
+					out.refused[key] = res.why
+				}
+				continue
+			}
+			out.faces[key] = append(out.faces[key], wtext.WebFontSource{
+				Style: face.style, Weight: face.weight, Range: face.urange, Data: res.data,
+			})
+			delete(out.refused, key)
+			kept++
+			break
+		}
+	}
+	return out
 }
 
 // fontUsage reports, for a persisted document, whether an installed font
