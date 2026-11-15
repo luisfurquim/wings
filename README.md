@@ -47,6 +47,20 @@ authored in Go and running natively in the browser.
 
 Release highlights — full history in [CHANGELOG.md](CHANGELOG.md).
 
+### v0.29.0
+
+- **An imported book keeps the fonts it carries.** A face that exists in no
+  libre catalog used to be lost on import; the book's own font files are
+  now installed as fonts that belong to that document — gone when another
+  is loaded, embedded back unchanged on export, kept across reloads in the
+  browser's private storage, never sent to a server.
+- **A saved document looks the same outside the editor.** Styles are saved
+  the way the editor renders them, and a foreign book's `.title` on a
+  paragraph keeps its CSS meaning. `Content()`'s output changes form —
+  see the CHANGELOG's compatibility notes.
+- **Editing an imported book no longer strips its formatting** — the first
+  keystroke used to remove the classes its own rules depend on.
+
 ### v0.28.0
 
 - **A style created from a selection carries the document's own
@@ -99,21 +113,6 @@ Release highlights — full history in [CHANGELOG.md](CHANGELOG.md).
   asks the user a question — the widget opens the dialog, and can remember
   the answer). A document now also **remembers the webfonts it uses**, so
   reopening it brings the fonts back and not just their names.
-
-### v0.23.0
-
-- **Webfonts from trusted stores** — paste a Google Fonts or Bunny Fonts
-  URL into `w-text`'s face picker (or call `wtext.AddFont`) and the font
-  loads, previews, applies and **embeds in the exported EPUB**. The store
-  list is hard-coded (libre catalogs only — that's what makes embedding
-  legitimate); a webdev can only shrink it (`DenyFontStore`,
-  `DisableWebFonts`).
-- **Fixed** — typing into a filterable `w-combobox` was being erased as it
-  was typed; its dropdown now rides the browser's top layer (Popover API),
-  immune to clipping by scrolling containers; pasting into a single-mode
-  picker reliably replaces the previous label; Enter no longer echoes a
-  paragraph break into `w-text`'s editor; and every widget's shadow
-  `<style>` no longer carries hundreds of junk `<br>` elements.
 
 ---
 

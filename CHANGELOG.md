@@ -8,7 +8,7 @@ bumps may carry breaking changes).
 This is a curated history — release highlights, not every patch. For the full
 per-commit record see the git log and tags.
 
-## [Unreleased]
+## [0.29.0] — 2026-11-15
 
 ### Added
 - **An imported book keeps the fonts it carries in its own files.** A face
@@ -65,6 +65,12 @@ per-commit record see the git log and tags.
   every reader reads it — styles as document rules, a partially applied
   style showing on the whole paragraph.
 
+- **Contributor skill `wings-dev-pitfalls` versioned**
+  (`.claude/skills/wings-dev-pitfalls`): the build/test/lint matrix for both
+  targets, where diagnostics show up, and the traps this codebase has already
+  paid for, written down for AI-assisted sessions working on WINGS itself.
+  `CONTRIBUTING.md` now points at `.claude/skills/`. No change to the library.
+
 ### Fixed
 - **Editing an imported book no longer strips its formatting.** A class
   that a preserved document rule selects on — the `haikai` of `p.haikai`,
@@ -97,13 +103,6 @@ per-commit record see the git log and tags.
   (`cmd/build/modules.go`, guarded by a test that compares it with the
   `go.mod` files in the tree), CI tests `wtextepub` against the tree, and the
   test double is complete again. No change to the library.
-
-### Changed
-- **Contributor skill `wings-dev-pitfalls` versioned**
-  (`.claude/skills/wings-dev-pitfalls`): the build/test/lint matrix for both
-  targets, where diagnostics show up, and the traps this codebase has already
-  paid for, written down for AI-assisted sessions working on WINGS itself.
-  `CONTRIBUTING.md` now points at `.claude/skills/`. No change to the library.
 
 ## [0.28.0] — 2026-08-02
 
