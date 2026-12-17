@@ -227,6 +227,11 @@ import _ "github.com/luisfurquim/wings/widget/dialog"
 - `buttons` is the authoritative, ordered set; valid ids: `save`, `discard`,
   `overwrite`, `cancel`. Each fires the matching event (`@save`, …).
 - `title` optional; body goes in the default slot.
+- **Escape and a click on the backdrop press Cancel** (only when `cancel` is in
+  `buttons` — a dialog without it demands an explicit choice). Escape goes to
+  the topmost dialog and is skipped if something already `preventDefault`ed
+  it. The box never outgrows the viewport (`--wings-dialog-viewport-margin`,
+  default 16px): header and buttons stay, the content scrolls.
 - **Don't nest a `<w-dialog>` inside a `<w-tab>` panel (or anything else whose
   own CSS sets a non-`none` `backdrop-filter`, `filter`, `transform`, or
   `contain`)** — its overlay is `position: fixed`, meant to cover the

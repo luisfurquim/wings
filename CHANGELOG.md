@@ -17,6 +17,14 @@ per-commit record see the git log and tags.
   `backdrop-filter`/`transform` can trap it, and the editor's dialogs are
   mounted inside it while maximized so they stay above it.
 
+### Fixed
+- **A tall `w-dialog` could trap the user.** The box grew past the screen
+  with its buttons out of reach, the wheel scrolled the page behind it, and
+  neither Escape nor a click outside did anything — `w-text`'s help list
+  was enough to hit it. The box now stays within the viewport
+  (`--wings-dialog-viewport-margin`, 16px) and its content scrolls; Escape
+  and a click on the backdrop press Cancel, when the dialog offers one.
+
 ### Changed
 - **`w-text` no longer stretches the page with its text.** The editing area
   grows up to `--wings-text-max-height`, now `70vh` by default (it was

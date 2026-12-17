@@ -97,6 +97,8 @@ func init() {
 		func() wings.PranaMod { return &Dialog{} },
 		"buttons", "title",
 	)
+	wings.OnDisconnect(elementTag, forget)
+	dom.AddEvent(js.Global().Get("document"), "keydown", escapeKey, false, false)
 	G.Logf(3, "w-dialog: module registered\n")
 }
 
@@ -185,6 +187,97 @@ func (d *Dialog) Render(obj *wings.PranaObj) {
 	d.bindButton("#dlg-discard", "discard")
 	d.bindButton("#dlg-overwrite", "overwrite")
 	d.bindButton("#dlg-cancel", "cancel")
+	d.bindBackdrop()
+	remember(obj.Element)
+}
+
+// Escape and a click on the backdrop CANCEL the dialog: they press its
+// Cancel button, so whatever listens to that button — a @cancel trigger,
+// or a direct listener like w-text's dialogs mounted at body — runs
+// exactly as for a click. A dialog without a visible Cancel button
+// ignores both: it asked for an explicit choice.
+
+// open lists the mounted dialogs in mounting order; Escape goes to the
+// last visible one, the dialog on top.
+var open []js.Value
+
+func remember(host js.Value) {
+	for _, h := range open {
+		if h.Equal(host) {
+			return
+		}
+	}
+	open = append(open, host)
+}
+
+func forget(host js.Value) {
+	for i, h := range open {
+		if h.Equal(host) {
+			open = append(open[:i], open[i+1:]...)
+			return
+		}
+	}
+}
+
+// cancelButton returns the dialog's Cancel button when the dialog is shown
+// and offers it, else undefined.
+func cancelButton(host js.Value) js.Value {
+	shadow := host.Get("shadowRoot")
+	if !shadow.Truthy() {
+		return js.Undefined()
+	}
+	btns := dom.Query(shadow, "#dlg-cancel")
+	if len(btns) == 0 || !btns[0].Call("checkVisibility").Bool() {
+		return js.Undefined()
+	}
+	return btns[0]
+}
+
+func escapeKey(_ js.Value, args []js.Value) any {
+	if len(args) == 0 {
+		return nil
+	}
+	ev := args[0]
+	if ev.Get("key").String() != "Escape" || ev.Get("defaultPrevented").Bool() {
+		return nil
+	}
+	for i := len(open) - 1; i >= 0; i-- {
+		if !open[i].Call("checkVisibility").Bool() {
+			continue
+		}
+		if btn := cancelButton(open[i]); btn.Truthy() {
+			ev.Call("preventDefault")
+			btn.Call("click")
+		}
+		return nil // the top dialog decides, cancel or not
+	}
+	return nil
+}
+
+// bindBackdrop cancels on a click that both starts and ends on the
+// backdrop itself — a text selection dragged out of the box must not
+// close it.
+func (d *Dialog) bindBackdrop() {
+	els := dom.Query(d.obj.Dom, ".w-dialog-overlay")
+	if len(els) == 0 {
+		return
+	}
+	overlay := els[0]
+	downOnBackdrop := false
+	dom.AddEvent(overlay, "pointerdown", func(_ js.Value, args []js.Value) any {
+		downOnBackdrop = len(args) > 0 && args[0].Get("target").Equal(overlay)
+		return nil
+	}, false, false)
+	dom.AddEvent(overlay, "click", func(_ js.Value, args []js.Value) any {
+		if !downOnBackdrop || len(args) == 0 || !args[0].Get("target").Equal(overlay) {
+			return nil
+		}
+		downOnBackdrop = false
+		if btn := cancelButton(d.obj.Element); btn.Truthy() {
+			btn.Call("click")
+		}
+		return nil
+	}, false, false)
 }
 
 func (d *Dialog) bindButton(selector, event string) {

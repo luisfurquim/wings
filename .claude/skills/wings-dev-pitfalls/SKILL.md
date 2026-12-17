@@ -101,8 +101,8 @@ headless sweeps — a probe aimed at the bug in hand is fine).
   while maximized) and the settings dialog through `anchorDialog` — anchored
   mode adds the page scroll to its coordinates, which is wrong inside a
   fixed host. A new dialog in `widget/text` must use both, never
-  `body.appendChild` directly. Also: a long help list makes the dialog taller
-  than the viewport, with its close button off-screen (no max-height yet).
+  `body.appendChild` directly. Escape/backdrop close a dialog by CLICKING
+  its `#dlg-cancel`, so direct listeners on that button keep working.
 - **`w-tab` detached mode + slotted `display: grid` content**: flex height
   does not propagate through the slot in Chrome. The consumer sets an
   explicit height (`calc(100vh - Npx)`) on its grid. This is a deliberate

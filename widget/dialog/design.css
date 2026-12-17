@@ -9,6 +9,11 @@
   align-items: center;
   justify-content: center;
   z-index: 1000;
+  /* The box never outgrows the screen: its content scrolls instead (below),
+     and a wheel at the end of that scroll does not carry on to the page. */
+  padding: var(--wings-dialog-viewport-margin, 16px);
+  box-sizing: border-box;
+  overscroll-behavior: contain;
 }
 
 .w-dialog {
@@ -22,6 +27,10 @@
   padding: var(--wings-box-padding, 24px);
   max-width: 500px;
   min-width: 300px;
+  max-height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   backdrop-filter: blur(var(--wings-surface-blur, 0)) saturate(var(--wings-surface-saturate, 1));
   -webkit-backdrop-filter: blur(var(--wings-surface-blur, 0)) saturate(var(--wings-surface-saturate, 1));
 }
@@ -38,6 +47,12 @@
 }
 
 .w-dialog-content {
+  /* Header and buttons stay put; only the content scrolls — a long help
+     list used to push the close button off-screen. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin-bottom: 20px;
   font-size: 16px;
   line-height: 1.5;
