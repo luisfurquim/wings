@@ -394,8 +394,12 @@ func requestFonts(core wtext.EditorCore, doc string, files bookFonts) {
 		return
 	}
 	installed := map[string]bool{}
+	byApp := map[string]bool{}
 	for _, wf := range wtext.InstalledWebFonts() {
 		installed[strings.ToLower(wf.Label)] = true
+		if wf.FromApp {
+			byApp[strings.ToLower(wf.Label)] = true
+		}
 	}
 	asked := 0
 	askStore := func(name string) {
@@ -427,6 +431,12 @@ func requestFonts(core wtext.EditorCore, doc string, files bookFonts) {
 		wtext.MarkDocumentFont(family)
 		key := strings.ToLower(family)
 		name := family
+		if byApp[key] {
+			// The app installed this family itself, and the app wins: the
+			// book's file and the stores are not asked.
+			G.Logf(1, "wtextepub: the book embeds %q; the app provides that font, so the book's own file is not used\n", name)
+			continue
+		}
 		faces := files.faces[key]
 		if len(faces) == 0 && installed[key] {
 			continue // no file to offer, and the picker already holds the family

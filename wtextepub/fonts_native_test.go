@@ -10,6 +10,7 @@ package wtextepub
 
 import (
 	"bytes"
+	"log"
 	"strings"
 	"testing"
 
@@ -113,5 +114,56 @@ func TestImportInstallsTheBooksOwnFont(t *testing.T) {
 	}
 	if again[1].Style != "italic" {
 		t.Errorf("round trip lost the italic descriptor: %q", again[1].Style)
+	}
+}
+
+// TestAppFontsOnExportAndImport: an app font the document uses goes into
+// the book only if the app allowed embedding; and importing a book that
+// carries the same family leaves the app's font in place, unasked.
+func TestAppFontsOnExportAndImport(t *testing.T) {
+	appBytes := fakeFont("OTTO", "app-garamond", 1024)
+	for _, fam := range []string{"Heike App Embed", "Heike App Screen"} {
+		embed := fam == "Heike App Embed"
+		var err error
+		wtext.AddAppFontData(fam, []wtext.WebFontSource{{Data: appBytes}}, wtext.AppFontOptions{Embed: embed}, func(e error) { err = e })
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = wtext.RemoveAppFont(fam) })
+	}
+	content := `<!DOCTYPE html><html><head><style>
+.a { font-family: "Heike App Embed", serif }
+.b { font-family: "Heike App Screen", serif }
+</style></head><body><p class="a">x</p><p class="b">y</p></body></html>`
+	var names []string
+	for _, f := range usedWebFonts(content) {
+		names = append(names, f.Family)
+	}
+	if strings.Join(names, ",") != "Heike App Embed" {
+		t.Errorf("export embeds %v, want only the font the app allowed", names)
+	}
+
+	bookBytes := fakeFont("\x00\x01\x00\x00", "book-own", 2048)
+	epub := fontBook(t, "", map[string][]byte{
+		"css/book.css":  []byte(`@font-face { font-family: "Heike App Embed"; src: url(../fonts/own.ttf) } .t { font-family: "Heike App Embed" }`),
+		"fonts/own.ttf": bookBytes,
+	})
+	var logged bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&logged)
+	core := &fakeCore{}
+	err := importAction(core, epub)
+	log.SetOutput(prev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The book's file and the stores are not even asked: the log says the
+	// app provides the family, and nothing about falling back to a store.
+	if out := logged.String(); !strings.Contains(out, "the app provides that font") || strings.Contains(out, "asking the font stores") {
+		t.Errorf("import log:\n%s", out)
+	}
+	wf, ok := installedFont("Heike App Embed")
+	if !ok || !wf.FromApp || wf.FromDocument || !bytes.Equal(wf.Sources[0].Data, appBytes) {
+		t.Errorf("after importing a book with the same family: %+v", wf)
 	}
 }

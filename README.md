@@ -2134,8 +2134,9 @@ only the download name. It then serializes the whole document through
 `EditorCore.Content()` (the same string `&value` persists), re-serializes
 the browser's HTML as well-formed XHTML — self-closed voids, XML-safe
 entities; an EPUB 3 content document is XML, and `innerHTML` output is not
-— packages it with the used styles as a single-page book, and hands the
-bytes to the browser as a download. The book's language is `wings.Locale`
+— packages it with the used styles as a single-page book (`Build`, which
+is `BuildBook` with one document), and hands the bytes to the browser as a
+download. The book's language is `wings.Locale`
 at the moment of the click; title, author and publisher come from the
 document's settings (the `epub.*` config section above), with the
 constructor's `wtextepub.Config` as their defaults — the stored title is
@@ -2344,9 +2345,42 @@ The bytes get the same vetting as a document's: magic number, a size bound
 sanitizer has the last word. The app is trusted with the CHOICE of fonts,
 not with their contents — they may well come from a file a user picked.
 `wtext.DisableWebFonts()` closes this door too.
+**A book of several documents — `wtextepub.BuildBook`.** An app that
+organizes documents as a book (chapters, a title page, an appendix)
+packages them in one EPUB:
+
+```go
+docs := []wtextepub.Document{
+    {Name: "Title page", Content: titlePage},          // in the book, not in the TOC
+    {Name: "Chapter one", Content: ch1, InTOC: true},  // Content: what core.Content() returns
+    {Name: "Chapter two", Content: ch2, InTOC: true},
+}
+book, err := wtextepub.BuildBook(docs, "pt-BR", wtextepub.Config{
+    Title:        "My Book",
+    Author:       "Me",
+    Identifier:   "urn:isbn:978…",                     // default: a timestamp
+    Contributors: []wtextepub.Contributor{{Name: "An Illustrator", Role: "ill"}},
+    Cover:        &wtextepub.Resource{Name: "cover.png", MediaType: "image/png", Data: png},
+    TOCHeading:   "Contents",
+    Fonts:        fonts,
+})
+```
+
+One content page per document, in the order given, after the cover; `Name`
+is the page `<title>` and, with `InTOC`, its table of contents entry
+(empty: the book title). Page files are named after the document as ASCII
+slugs ("Laços de Família" → `lacos-de-familia.xhtml`), unique regardless of
+case and never one of the names the packager writes itself. **Each distinct
+stylesheet is written once**, as `style-N.css`, and every document carrying
+it links to it: chapters sharing a theme share one file. Fonts are embedded
+once for the whole book. The cover travels as a resource of the book, not
+in a document — the editor's policy drops `<img>` — and its name must be a
+bare file name. Contributor roles are MARC relator codes (`ill`, `cov`,
+`edt`, `trl`…). `Open` reads such a book back: its TOC documents are its
+chapters, each with its own sheet inlined again.
 
 The
-portable half (`Build`, `Filename`, `Open`, `Book.Document`) is unit-tested
+portable half (`Build`, `BuildBook`, `Filename`, `Open`, `Book.Document`) is unit-tested
 natively — the tests unzip the output and feed every document to
 `encoding/xml` as the well-formedness proof, round-trip a document through
 build-and-open, and fuzz the importer against arbitrary bytes.

@@ -26,6 +26,15 @@ func buildSample(t *testing.T) map[string][]byte {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return unzipBook(t, b)
+}
+
+// samplePage is the single content page of buildSample's book, named
+// after the document.
+const samplePage = "OEBPS/memorias-causos.xhtml"
+
+func unzipBook(t *testing.T, b []byte) map[string][]byte {
+	t.Helper()
 	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
 		t.Fatalf("output is not a zip: %v", err)
@@ -57,7 +66,7 @@ func TestBuildOCF(t *testing.T) {
 	if got := string(files["mimetype"]); got != "application/epub+zip" {
 		t.Errorf("mimetype = %q", got)
 	}
-	for _, name := range []string{"META-INF/container.xml", "OEBPS/content.opf", "OEBPS/content.xhtml"} {
+	for _, name := range []string{"META-INF/container.xml", "OEBPS/content.opf", samplePage, "OEBPS/style-1.css"} {
 		if _, ok := files[name]; !ok {
 			t.Errorf("missing %s", name)
 		}
@@ -92,11 +101,14 @@ func TestBuildWellFormedXML(t *testing.T) {
 
 func TestBuildContentDocument(t *testing.T) {
 	files := buildSample(t)
-	doc := string(files["OEBPS/content.xhtml"])
+	doc := string(files[samplePage])
+	if css := string(files["OEBPS/style-1.css"]); !strings.Contains(css, ".destaque { font-weight: bold }") {
+		t.Errorf("style-1.css missing the document's rule:\n%s", css)
+	}
 	for _, want := range []string{
 		`xmlns="http://www.w3.org/1999/xhtml"`,
 		"<title>Memórias &amp; Causos</title>", // docName, escaped
-		".destaque { font-weight: bold }",
+		`<link rel="stylesheet" type="text/css" href="style-1.css"/>`,
 		"<h1>Título</h1>",
 		`<span class="destaque">mundo</span>`,
 		"<br/>",                            // void self-closed
@@ -104,11 +116,14 @@ func TestBuildContentDocument(t *testing.T) {
 		`Segunda linha &amp; "aspas" &lt;`, // escaping round-trips
 	} {
 		if !strings.Contains(doc, want) {
-			t.Errorf("content.xhtml missing %q\n%s", want, doc)
+			t.Errorf("page missing %q\n%s", want, doc)
 		}
 	}
+	if strings.Contains(doc, "<style") {
+		t.Errorf("the page must link its stylesheet, not inline it:\n%s", doc)
+	}
 	if strings.Contains(doc, "&nbsp;") {
-		t.Error("content.xhtml still carries the XML-undefined &nbsp; entity")
+		t.Error("page still carries the XML-undefined &nbsp; entity")
 	}
 	opf := string(files["OEBPS/content.opf"])
 	for _, want := range []string{"Minha Biografia", "Autora", "pt-BR"} {
@@ -129,7 +144,7 @@ func TestBuildTOC(t *testing.T) {
 	opf := string(files["OEBPS/content.opf"])
 	spine := opf[strings.Index(opf, "<spine"):]
 	nav := strings.Index(spine, `idref="nav"`)
-	page := strings.Index(spine, `idref="pg0"`)
+	page := strings.Index(spine, `idref="pg`)
 	if nav == -1 || page == -1 || nav > page {
 		t.Errorf("nav must be the first spine itemref:\n%s", spine)
 	}
@@ -164,17 +179,7 @@ func TestBuildEmbeddedFonts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := map[string][]byte{}
-	for _, f := range zr.File {
-		r, _ := f.Open()
-		data, _ := io.ReadAll(r)
-		r.Close()
-		files[f.Name] = data
-	}
+	files := unzipBook(t, b)
 	if got := files["OEBPS/fonts/lato-400-normal-0.woff2"]; !bytes.Equal(got, fake) {
 		t.Errorf("first subset file missing/corrupt (%d bytes)", len(got))
 	}
@@ -188,18 +193,22 @@ func TestBuildEmbeddedFonts(t *testing.T) {
 	if !strings.Contains(opf, `href="fonts/lato-400-normal-0.woff2"`) || !strings.Contains(opf, "font/woff2") {
 		t.Errorf("font missing from manifest:\n%s", opf)
 	}
-	doc := string(files["OEBPS/content.xhtml"])
+	doc := string(files["OEBPS/style-1.css"])
 	if !strings.Contains(doc, `@font-face { font-family: "Lato"; font-style: normal; font-weight: 400; unicode-range: U+0000-00FF; src: url(fonts/lato-400-normal-0.woff2) format("woff2"); }`) {
 		t.Errorf("@font-face rule with unicode-range missing:\n%s", doc)
 	}
-	dec := xml.NewDecoder(strings.NewReader(doc))
+	page, ok := files["OEBPS/doc.xhtml"]
+	if !ok {
+		t.Fatal("page OEBPS/doc.xhtml missing")
+	}
+	dec := xml.NewDecoder(bytes.NewReader(page))
 	for {
 		_, err := dec.Token()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			t.Fatalf("content.xhtml with fonts is not well-formed: %v", err)
+			t.Fatalf("page with fonts is not well-formed: %v", err)
 		}
 	}
 }

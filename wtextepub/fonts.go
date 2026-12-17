@@ -28,11 +28,16 @@ import (
 // and its font was installed from the store by that name: a book that
 // came in with embedded fonts must go back out with them, or a round trip
 // through this editor would quietly strip a book of its typography.
+//
+// A font the APP installed (wtext.WebFont.FromApp) goes out the same way,
+// on the app's word that it may: unless the app installed it display-only.
 func usedWebFonts(content string) []EmbeddedFont {
 	used := fontUsage(content)
 	var out []EmbeddedFont
 	for _, wf := range wtext.InstalledWebFonts() {
-		if !used(wf.ID, wf.Label) {
+		// An app font installed display-only stays out of the book: the
+		// app said its license covers the screen, not redistribution.
+		if wf.DisplayOnly || !used(wf.ID, wf.Label) {
 			continue
 		}
 		for _, s := range wf.Sources {

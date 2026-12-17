@@ -446,6 +446,18 @@ already do:
   the app must provide the `<span slot="labels" id="…">` pair or the item
   shows the raw id (the `wtext-export`/`wtext-import` group ids do have
   defaults, as does `wtext-choose`, the picker's confirm button).
+- **`wtextepub.BuildBook(docs, lang, cfg)`** — several documents as ONE
+  book (chapters, title page, appendix): `[]wtextepub.Document{Name,
+  Content, InTOC}` in reading order, `Content` being what `core.Content()`
+  returns; pages outside the table of contents (a title page, credits)
+  leave `InTOC` false. `Config` adds `Identifier` (e.g. `urn:isbn:…`),
+  `Contributors` (`{Name, Role}`, Role a MARC relator code: `ill`, `cov`,
+  `edt`…), `Cover` (`*wtextepub.Resource{Name, MediaType, Data}` — the
+  cover is a RESOURCE of the book, never an `<img>` in a document, which
+  the editor's policy drops; Name must be a bare file name) and
+  `TOCHeading`. Each distinct stylesheet becomes ONE `style-N.css` linked
+  by every document carrying it, fonts are embedded once, page files are
+  ASCII slugs of the names. `Build` is `BuildBook` with one document.
 - **`wtext.AddAppFontData(family, faces, wtext.AppFontOptions{Embed},
   done)`** — fonts the APP supplies as bytes (a book tool's licensed
   faces), for EVERY document, until `wtext.RemoveAppFont(family)`. The app

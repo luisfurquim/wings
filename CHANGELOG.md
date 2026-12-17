@@ -32,6 +32,24 @@ per-commit record see the git log and tags.
   never written into a document or a style library and wings does not keep
   its bytes: persisting them, and their license, is the app's business.
   Also exported: `ErrAppFont`.
+- **A book of several documents (`wtextepub.BuildBook`).**
+  `BuildBook([]Document{Name, Content, InTOC}, lang, cfg)` packages
+  documents as one EPUB, one page each in the order given; pages such as a
+  title page stay out of the table of contents with `InTOC` false. Each
+  distinct stylesheet is written once as `style-N.css` and linked by every
+  document carrying it; fonts are embedded once. `Config` gains
+  `Identifier`, `Contributors` (`Contributor{Name, Role}`, MARC relator
+  codes), `Cover` (a `Resource`: the cover is a file of the book, since a
+  document cannot hold `<img>`) and `TOCHeading`, all optional.
+
+### Changed
+- **`wtextepub.Build` is `BuildBook` with one document**, so its output
+  changes shape: the content page is named after the document
+  (`memorias-causos.xhtml`, not `content.xhtml`) and its style rules are a
+  linked `style-1.css` instead of an inline `<style>`. Importing reads both
+  shapes the same way; code that looked inside the archive by file name
+  must look the page up in the package document instead.
+- `wtextepub` requires ugarit v0.0.4 (contributors, TOC heading).
 
 ## [0.29.0] — 2026-11-15
 
