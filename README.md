@@ -2479,6 +2479,14 @@ shared by every `PendingDecision`). The stock toolbars'
 "?" button and dialog title — the same slot convention translates them.
 On a `SetLang` switch the toolbar re-resolves and updates in place.
 
+**Height.** The editing area grows with its text up to
+`--wings-text-max-height` (default `70vh`) and scrolls from there, so a long
+text does not stretch the page. `--wings-text-height` fixes the height
+instead (the area keeps it whether empty or full, and it is also the cap
+unless a max is set); `--wings-text-min-height` (default `8rem`) is the
+floor. Set them where the editor lives:
+`<w-text style="--wings-text-height: 30rem">`, or in the app's stylesheet.
+
 **Theming.** Reads `--wings-text-*` plus the shared surface/text/radius/motion
 tokens, and follows the active [Material skin](#material-skins--widget-surface-form)
 like the other field widgets. Sub-elements are exposed via `::part()` (`root`,

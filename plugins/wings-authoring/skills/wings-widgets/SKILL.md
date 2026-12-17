@@ -272,6 +272,10 @@ before adoption). Attributes: `label`, `profile` (default `"basic"`),
 lifecycle like `w-input` (`form.reset()` restores mount-time content **and**
 clears undo; `<fieldset disabled>` → read-only). `::part()` surfaces include
 `toolbar`, `editor` and `tip`; host reflects `[data-focused]`/`[data-empty]`/…
+**Height:** the editing area grows up to `--wings-text-max-height` (default
+`70vh`) and then scrolls — never stretches the page; `--wings-text-height`
+fixes it (and caps it). Set them in `style` or the app's CSS, not by
+wrapping the editor in a fixed-height box.
 
 **`inspect`** adds a CSS-inspector toggle to the toolbar: while on, hovering
 the text lists the selectors in effect at that point. A loaded document's own

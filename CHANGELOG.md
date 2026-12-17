@@ -8,6 +8,15 @@ bumps may carry breaking changes).
 This is a curated history — release highlights, not every patch. For the full
 per-commit record see the git log and tags.
 
+## [Unreleased]
+
+### Changed
+- **`w-text` no longer stretches the page with its text.** The editing area
+  grows up to `--wings-text-max-height`, now `70vh` by default (it was
+  unbounded), and scrolls from there. New `--wings-text-height` fixes the
+  height instead. An app that wanted the old behaviour sets
+  `--wings-text-max-height: none`.
+
 ## [0.30.0] — 2026-12-17
 
 ### Added
