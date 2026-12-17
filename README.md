@@ -47,6 +47,16 @@ authored in Go and running natively in the browser.
 
 Release highlights — full history in [CHANGELOG.md](CHANGELOG.md).
 
+### v0.31.0
+
+- **`w-text` gives the writer room.** The `maximizable` attribute adds a
+  button that lets the editor fill the browser tab (Escape restores), and
+  the editing area now scrolls past `70vh` instead of stretching the page —
+  `--wings-text-height` fixes its height.
+- **A tall `w-dialog` no longer traps the user**: it stays within the
+  screen with its content scrolling, and Escape or a click outside press
+  Cancel.
+
 ### v0.30.0
 
 - **A book of several documents.** `wtextepub.BuildBook` packages chapters,
@@ -103,18 +113,6 @@ Release highlights — full history in [CHANGELOG.md](CHANGELOG.md).
   property allowlist grew into the same job: it had been drawn for what
   this editor writes, not for what a book may say, and a drop cap was
   losing its `float`.
-
-### v0.25.0
-
-- **EPUB import** — `w-text` opens an e-book, not just writes one:
-  "Import › EPUB" loads a book's document into the editor, asking which
-  one when the book holds several. An exported book now carries the
-  document's own properties, so it comes back with the styles and the
-  webfonts it had — as store references, re-followed through the
-  allowlist, never as bytes from the file. A book from elsewhere keeps
-  its fonts too, by asking the stores for the families its `@font-face`
-  names (a font file from an unknown source is never installed), and an
-  export embeds them again.
 
 ---
 

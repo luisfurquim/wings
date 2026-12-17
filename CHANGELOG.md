@@ -8,7 +8,7 @@ bumps may carry breaking changes).
 This is a curated history — release highlights, not every patch. For the full
 per-commit record see the git log and tags.
 
-## [Unreleased]
+## [0.31.0] — 2026-12-17
 
 ### Added
 - **`w-text` can fill the browser tab** (`maximizable` attribute): a toolbar

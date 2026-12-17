@@ -1060,6 +1060,18 @@
     "revised": false
   },
   {
+    "content": "Fill the window",
+    "revised": true
+  },
+  {
+    "content": "Restore size",
+    "revised": true
+  },
+  {
+    "content": "Lets the editor take the whole browser tab. Press it again, or Escape, to restore.",
+    "revised": true
+  },
+  {
     "content": "In-web tester",
     "revised": true
   },
