@@ -8,7 +8,7 @@ bumps may carry breaking changes).
 This is a curated history — release highlights, not every patch. For the full
 per-commit record see the git log and tags.
 
-## [Unreleased]
+## [0.30.0] — 2026-12-17
 
 ### Added
 - **Fonts the app supplies (`wtext.AddAppFontData`).** An app that edits a
@@ -50,6 +50,17 @@ per-commit record see the git log and tags.
   shapes the same way; code that looked inside the archive by file name
   must look the page up in the package document instead.
 - `wtextepub` requires ugarit v0.0.4 (contributors, TOC heading).
+- **The modules now require Go 1.26** (`go 1.26.0` in `go.mod`; was
+  1.25). `golang.org/x/net` v0.64.0, the first release with the fixes
+  below, requires it; Go 1.25 no longer receives security fixes. The
+  repository builds with toolchain go1.27.5 and lints with golangci-lint
+  v2.16.0 (v2.12.2 cannot read Go 1.27 code).
+
+### Security
+- `golang.org/x/net` v0.55.0 → v0.64.0 and `golang.org/x/text` v0.37.0 →
+  v0.44.0, plus the standard-library fixes in toolchain go1.27.5:
+  govulncheck reported vulnerabilities reachable from WINGS code, and now
+  reports none in any module.
 
 ## [0.29.0] — 2026-11-15
 

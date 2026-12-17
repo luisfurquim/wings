@@ -47,6 +47,18 @@ authored in Go and running natively in the browser.
 
 Release highlights — full history in [CHANGELOG.md](CHANGELOG.md).
 
+### v0.30.0
+
+- **A book of several documents.** `wtextepub.BuildBook` packages chapters,
+  title page and appendix as one EPUB, with a cover, contributors and a
+  table of contents; each distinct stylesheet is written once and shared.
+  `Build` is now `BuildBook` with one document.
+- **Fonts the app supplies.** `wtext.AddAppFontData` installs an app's own
+  faces for every document, ahead of store and document copies; whether an
+  export may embed them is the app's choice (display only by default).
+- **Requires Go 1.26** — dependency updates that close the vulnerabilities
+  govulncheck reported.
+
 ### v0.29.0
 
 - **An imported book keeps the fonts it carries.** A face that exists in no
@@ -103,16 +115,6 @@ Release highlights — full history in [CHANGELOG.md](CHANGELOG.md).
   its fonts too, by asking the stores for the families its `@font-face`
   names (a font file from an unknown source is never installed), and an
   export embeds them again.
-
-### v0.24.0
-
-- **Personal style library** — `wtext.StyleLibrary` saves a document's named
-  styles to a file and loads them into another one, fonts included (as store
-  references, never bytes). Two contracts came with it: `MenuUpload` (a menu
-  item that acts on a file the user picks) and `PendingDecision` (a plugin
-  asks the user a question — the widget opens the dialog, and can remember
-  the answer). A document now also **remembers the webfonts it uses**, so
-  reopening it brings the fonts back and not just their names.
 
 ---
 
