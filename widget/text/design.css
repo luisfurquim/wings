@@ -80,7 +80,23 @@
   width: 100%;
   text-align: start;
 }
-.wt-menu-inputitem { display: block; }
+/* .wt-menu prefix: .wt-inputitem (inline-flex, later in this file) has the
+   same specificity and would win. */
+.wt-menu .wt-menu-inputitem { display: block; }
+/* In the side menu the prompt sits IN the column, below its item, instead
+   of floating: the column is narrower than a popover, and the accordion's
+   <details> clips (overflow: hidden) — a floating prompt was cut off and
+   the focus scrolled the section's own header out of sight. */
+.wt-menu .wt-popover {
+  position: static;
+  flex-wrap: wrap;
+  min-width: 0;
+  box-shadow: none;
+}
+.wt-menu .wt-popover w-input {
+  flex: 1 1 100%;
+  min-width: 0; /* else the inner <input size=20> widens the column */
+}
 :host([data-focused]) .wt-field {
   border-color: var(--wings-text-border-focus, var(--wings-border-focus, var(--wings-primary, #1976d2)));
   box-shadow: var(--wings-text-focus-shadow, 0 0 0 3px var(--wings-focus-ring, rgba(25, 118, 210, 0.15)));

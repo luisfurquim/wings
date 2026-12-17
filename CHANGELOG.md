@@ -56,6 +56,13 @@ per-commit record see the git log and tags.
   repository builds with toolchain go1.27.5 and lints with golangci-lint
   v2.16.0 (v2.12.2 cannot read Go 1.27 code).
 
+### Fixed
+- **`w-text`'s side-menu prompt is no longer cut off.** A prompt such as
+  "Export › EPUB"'s file name floated wider than the menu column inside an
+  accordion section that clips its content; the focus then scrolled the
+  section's own header out of sight. In the side menu the prompt now sits
+  in the column, below its item.
+
 ### Security
 - `golang.org/x/net` v0.55.0 → v0.64.0 and `golang.org/x/text` v0.37.0 →
   v0.44.0, plus the standard-library fixes in toolchain go1.27.5:
