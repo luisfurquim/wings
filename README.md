@@ -170,6 +170,7 @@ Release highlights — full history in [CHANGELOG.md](CHANGELOG.md).
   - [wings/widget/combobox — Multi-select Combobox](#wingswidgetcombobox--multi-select-combobox)
   - [wings/widget/tabs — Tabbed Container](#wingswidgettabs--tabbed-container-w-tabs--w-tabbutton--w-tab)
   - [wings/widget/navbar — Record Navigation Toolbar](#wingswidgetnavbar--record-navigation-toolbar-w-navbar)
+  - [wings/widget/dialog — Dialog](#wingswidgetdialog--dialog-w-dialog)
   - [wings/widget/skinswitcher — Skin Picker](#wingswidgetskinswitcher--skin-picker-skin-switcher)
 - [Internationalization (i18n)](#internationalization-i18n)
   - [Pipeline Overview](#pipeline-overview)
@@ -2649,6 +2650,43 @@ The position input is two-way bound, so typing updates `nav_input`; `@change`
 then fires with the new value (`args[0]`), and Enter fires it immediately
 without waiting for blur. `w-navbar` implements `Customizable` (`"Vars"` /
 `"Design"`).
+
+### wings/widget/dialog — Dialog (`w-dialog`)
+
+```go
+import _ "github.com/luisfurquim/wings/widget/dialog"
+```
+
+A modal box over a dimmed backdrop. Opening and closing belong to the
+parent: put a `?show_…` conditional on the tag and flip the bool.
+
+```html
+<w-dialog ?show_save_dialog title="Unsaved changes"
+          buttons="save,discard,cancel"
+          @save="onSave" @discard="onDiscard" @cancel="onCancel">
+  <p>You have unsaved changes.</p>
+</w-dialog>
+```
+
+`buttons` is the complete, ordered set (`save`, `discard`, `overwrite`,
+`cancel`); each fires the matching trigger. **Escape and a click on the
+backdrop press Cancel** — the same button, so `@cancel` and any listener on
+it run as for a click — and only when the dialog offers one: a dialog
+without `cancel` demands an explicit choice. Escape goes to the topmost
+dialog, and not at all if something inside already handled it
+(`preventDefault`). The box never outgrows the viewport: header and buttons
+stay in place and the content scrolls
+(`--wings-dialog-viewport-margin`, default 16px).
+
+Its overlay is `position: fixed`, so an ancestor with a non-`none`
+`transform`, `filter`, `backdrop-filter` or `contain` captures it — and
+`w-tab` sets `backdrop-filter`. A dialog opened from inside such a
+container is mounted at `document.body` and its buttons are wired
+directly, since triggers resolve by walking up the DOM. `dialog.AnchorTo`
+switches a dialog to the anchored mode described under
+[`w-text` settings](#wingswidgettext--rich-text-editor-w-text): over one
+element's rectangle instead of the whole viewport. `w-dialog` implements
+`Customizable` (`"Vars"` / `"Design"`).
 
 ### wings/widget/skinswitcher — Skin Picker (`<skin-switcher>`)
 
