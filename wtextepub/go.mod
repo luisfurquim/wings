@@ -7,7 +7,7 @@ go 1.26.0
 // (EditorCore.Content, MenuPlugin) — bump it before tagging.
 require (
 	github.com/luisfurquim/ugarit v0.0.4
-	github.com/luisfurquim/wings v0.25.0
+	github.com/luisfurquim/wings v0.30.0
 	golang.org/x/net v0.64.0
 )
 
