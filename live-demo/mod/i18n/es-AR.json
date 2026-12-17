@@ -1060,6 +1060,18 @@
     "revised": false
   },
   {
+    "content": "Ocupar la ventana",
+    "revised": true
+  },
+  {
+    "content": "Restaurar el tamaño",
+    "revised": true
+  },
+  {
+    "content": "Hace que el editor ocupe toda la pestaña del navegador. Volvé a pulsarlo, o tocá Esc, para restaurar.",
+    "revised": true
+  },
+  {
     "content": "Probador in-web",
     "revised": true
   },

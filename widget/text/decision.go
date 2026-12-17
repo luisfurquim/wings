@@ -137,7 +137,7 @@ func (t *toolbar) openDecision(pd *wtext.PendingDecision) {
 	}
 
 	t.decDlg = dlg
-	t.doc().Get("body").Call("appendChild", dlg)
+	t.dialogMount().Call("appendChild", dlg)
 }
 
 // maxDecisionButtons is where a row of answers stops being a question and

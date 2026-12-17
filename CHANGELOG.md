@@ -10,6 +10,13 @@ per-commit record see the git log and tags.
 
 ## [Unreleased]
 
+### Added
+- **`w-text` can fill the browser tab** (`maximizable` attribute): a toolbar
+  button, or Escape to leave, gives the whole tab to the editor. The host
+  enters the top layer as a manual popover, so no ancestor's
+  `backdrop-filter`/`transform` can trap it, and the editor's dialogs are
+  mounted inside it while maximized so they stay above it.
+
 ### Changed
 - **`w-text` no longer stretches the page with its text.** The editing area
   grows up to `--wings-text-max-height`, now `70vh` by default (it was

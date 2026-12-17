@@ -45,6 +45,11 @@ type toolbar struct {
 	cfgRelease func()   // releases the settings dialog's anchor listener
 	decDlg     js.Value // the open decision dialog, or js.Undefined()
 	unsubFonts func()   // unsubscribes the webfont-registry watcher
+
+	// Maximized mode (maximize.go): the state lives on the host's
+	// attributes, so it survives a toolbar rebuild; the button does not.
+	maxBtn js.Value // the toggle, or js.Undefined()
+	escID  int64    // the Escape listener while maximized, or 0
 }
 
 type trackedToggle struct {
@@ -72,6 +77,7 @@ func newToolbar(obj *wings.PranaObj, container, menu js.Value, editor *wtext.Edi
 		editor: editor, profile: p,
 		helpDlg: js.Undefined(), cfgDlg: js.Undefined(), decDlg: js.Undefined(),
 		inspectBtn: js.Undefined(), tip: js.Undefined(), tipFor: js.Undefined(),
+		maxBtn: js.Undefined(),
 	}
 }
 
@@ -100,6 +106,8 @@ func (t *toolbar) render() {
 	}
 	t.renderInspect()
 	t.renderHelp()
+	t.maxBtn = js.Undefined()
+	t.renderMaximize()
 	t.renderMenu()
 	t.refresh()
 }
@@ -198,6 +206,11 @@ func (t *toolbar) helpEntries() []helpEntry {
 			out = append(out, helpEntry{label: t.resolveLabel("wtext-inspect"), help: help})
 		}
 	}
+	if t.maximizable() {
+		if help := t.resolveLabel("wtext-maximize-help"); help != "" {
+			out = append(out, helpEntry{label: t.resolveLabel("wtext-maximize"), help: help})
+		}
+	}
 	return out
 }
 
@@ -290,7 +303,7 @@ func (t *toolbar) openHelp(entries []helpEntry) {
 	}
 
 	t.helpDlg = dlg
-	t.doc().Get("body").Call("appendChild", dlg)
+	t.dialogMount().Call("appendChild", dlg)
 }
 
 // closeHelp removes the open help dialog, if any. Idempotent.
@@ -723,6 +736,10 @@ var defaultLabels = map[string]string{
 
 	"wtext-help":       "Help",
 	"wtext-help-title": "Toolbar help",
+
+	"wtext-maximize":      "Fill the window",
+	"wtext-restore":       "Restore size",
+	"wtext-maximize-help": "Lets the editor take the whole browser tab. Press it again, or Escape, to restore.",
 
 	"wtext-menu":     "Menu",
 	"wtext-export":   "Export",

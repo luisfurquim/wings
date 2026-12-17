@@ -267,7 +267,8 @@ blur, as a **complete EPUB-style document** — the head `<style>` carries the
 CSS of the named classes the content uses, so styles round-trip through
 storage (loading also accepts a bare fragment; head rules are re-validated
 before adoption). Attributes: `label`, `profile` (default `"basic"`),
-`placeholder`, `helper`, `error`, `required`, `disabled`, `inspect`. Events: `@input`
+`placeholder`, `helper`, `error`, `required`, `disabled`, `inspect`,
+`maximizable`. Events: `@input`
 (coalesced, args[0] = HTML) and `@change` (on blur after write-back). Form
 lifecycle like `w-input` (`form.reset()` restores mount-time content **and**
 clears undo; `<fieldset disabled>` → read-only). `::part()` surfaces include
@@ -285,6 +286,13 @@ formatting comes from rules the user can neither apply nor remove and which
 stay out of the style picker — this is how they become findable. Selectors
 only, never declarations; nothing shows where no rule reaches. Supply
 `wtext-inspect` and `wtext-inspect-help` in `slot="labels"`.
+
+**`maximizable`** adds a toolbar button that lets the editor fill the browser
+TAB (not the screen); the button again or Escape restores. The host gets
+`[data-maximized]`. It works inside `w-tab`/skins because the host goes to the
+top layer as a popover — do NOT wrap the editor in your own `position:fixed`
+overlay for this. Supply `wtext-maximize`, `wtext-restore` and
+`wtext-maximize-help` in `slot="labels"`.
 
 **Don't hand-roll a `contenteditable`** — the security model is the whole point
 and it is not something to reproduce ad hoc. Everything entering the document

@@ -6,7 +6,6 @@ import (
 	"syscall/js"
 
 	"github.com/luisfurquim/wings/dom"
-	"github.com/luisfurquim/wings/widget/dialog"
 	"github.com/luisfurquim/wings/wtext"
 )
 
@@ -116,8 +115,8 @@ func (t *toolbar) openConfig(s wtext.ConfigSection) {
 	}
 
 	t.cfgDlg = dlg
-	t.doc().Get("body").Call("appendChild", dlg)
-	t.cfgRelease = dialog.AnchorTo(dlg, t.host)
+	t.dialogMount().Call("appendChild", dlg)
+	t.cfgRelease = t.anchorDialog(dlg)
 }
 
 // closeConfig removes the open settings dialog, if any. Idempotent.

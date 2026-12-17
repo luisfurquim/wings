@@ -1788,6 +1788,21 @@ A plain string binding also works.
 | `required` | `"true"` shows the required mark (*) |
 | `disabled` | standard HTML; makes the surface non-editable |
 | `inspect` | adds a **CSS inspector** toggle to the toolbar (read at mount) |
+| `maximizable` | adds a button that lets the editor **fill the browser tab** (read at mount) |
+
+**Filling the tab — `maximizable`.** With `maximizable` present, the
+toolbar's last button lets the editor take the whole browser tab — whoever
+writes wants room — and the same button, or Escape, restores it. While
+maximized the host carries `[data-maximized]`, the editing area fills the
+height left by the toolbar (no `70vh` cap), and
+`--wings-text-maximized-padding` / `--wings-text-maximized-bg` style the
+frame. It covers the tab even inside a `w-tab` or under a skin's
+`backdrop-filter`: the host enters the browser's top layer as a manual
+popover rather than relying on `position: fixed`, which such ancestors
+capture. For the same reason the editor's own dialogs (help, settings,
+decision) are mounted inside it while maximized. The button is refused
+while a settings or decision dialog is open. Labels: `wtext-maximize`,
+`wtext-restore`, `wtext-maximize-help`.
 
 **The CSS inspector.** With `inspect` present, the toolbar gains a toggle;
 while it is on, hovering the text shows the selectors in effect at that

@@ -77,6 +77,7 @@ func disconnect(host js.Value) {
 		b.tb.closeHelp()
 		b.tb.closeConfig()
 		b.tb.disarmInspect()
+		b.tb.leaveMaximized()
 		if b.tb.unsubFonts != nil {
 			b.tb.unsubFonts()
 		}

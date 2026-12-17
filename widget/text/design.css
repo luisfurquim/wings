@@ -9,6 +9,38 @@
   gap: var(--wings-text-gap, 0.35rem);
 }
 
+/* ── Maximized (maximize.go): the host is a top-layer popover covering the
+   tab. These rules beat the UA's [popover] box (fit-content, centred,
+   bordered): a shadow :host rule is author origin, the UA's is not. The
+   field fills what the label and feedback leave, and the editor fills the
+   field — no 70vh cap here, the whole point is room. */
+:host([data-maximized]) {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: var(--wings-text-maximized-padding, 0.75rem);
+  overflow: hidden;
+  color: inherit;
+  background: var(--wings-text-maximized-bg, var(--wings-bg, var(--wings-surface, #fff)));
+}
+:host([data-maximized]) .wt-root { height: 100%; }
+:host([data-maximized]) .wt-field {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+:host([data-maximized]) .wt-menu { overflow-y: auto; }
+:host([data-maximized]) .wt-editor {
+  height: auto;
+  min-height: 0;
+  max-height: none;
+}
+
 /* ── Label ─────────────────────────────────────────────────────────────── */
 
 .wt-label-wrap {

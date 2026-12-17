@@ -95,6 +95,14 @@ headless sweeps — a probe aimed at the bug in hand is fine).
   counts) is positioned against that ancestor, not the viewport — it
   rendered off-screen inside `w-tab`. A dialog that must be modal over the
   page is mounted on `document.body`.
+- **`w-dialog` is NOT top layer** (`position: fixed` + `z-index: 1000`), so
+  anything in the top layer covers it. The maximized `w-text` is a top-layer
+  popover; its dialogs go through `toolbar.dialogMount()` (inside the host
+  while maximized) and the settings dialog through `anchorDialog` — anchored
+  mode adds the page scroll to its coordinates, which is wrong inside a
+  fixed host. A new dialog in `widget/text` must use both, never
+  `body.appendChild` directly. Also: a long help list makes the dialog taller
+  than the viewport, with its close button off-screen (no max-height yet).
 - **`w-tab` detached mode + slotted `display: grid` content**: flex height
   does not propagate through the slot in Chrome. The consumer sets an
   explicit height (`calc(100vh - Npx)`) on its grid. This is a deliberate
