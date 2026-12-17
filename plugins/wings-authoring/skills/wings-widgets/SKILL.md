@@ -446,6 +446,20 @@ already do:
   the app must provide the `<span slot="labels" id="…">` pair or the item
   shows the raw id (the `wtext-export`/`wtext-import` group ids do have
   defaults, as does `wtext-choose`, the picker's confirm button).
+- **`wtext.AddAppFontData(family, faces, wtext.AppFontOptions{Embed},
+  done)`** — fonts the APP supplies as bytes (a book tool's licensed
+  faces), for EVERY document, until `wtext.RemoveAppFont(family)`. The app
+  font WINS over a store copy and over a document's own file of the same
+  family (those get `wtext.ErrFontHeldByApp`; an imported book's file for
+  the family is not even asked). `Embed` defaults to FALSE — display only
+  (`WebFont.DisplayOnly`), the export leaves it out: embedding is
+  redistribution, so ask for it only when the license allows. Same vetting
+  as document fonts (magic number, `MaxAppFontFileLen` = 8 MiB,
+  `MaxAppFontFaces` per family, the browser's sanitizer), no store URL,
+  never written into a document or a style library, never kept by wings
+  in OPFS — persisting the bytes, and their license, is the app's job.
+  Use this, not `AddDocumentFontData`, for fonts that belong to the app:
+  a document font leaves when the editor loads another document.
 
 Classes apply with the **Word split**: character declarations become
 `<span class>` on the exact range, paragraph declarations mark the touched

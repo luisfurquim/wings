@@ -96,6 +96,16 @@ type WebFont struct {
 	// registry when the editor holding it loads something else. See
 	// docfont.go.
 	FromDocument bool
+	// FromApp records that the APP installed this font from bytes it
+	// supplied (AddAppFontData): it serves every document, has no
+	// StoreURL, and stays until the app removes it (RemoveAppFont). It
+	// wins over a store copy and over a document's own file of the same
+	// family. See appfont.go.
+	FromApp bool
+	// DisplayOnly marks an app font installed to be shown in the editor
+	// only: an export does not embed it (a face licensed for screen use
+	// but not for redistribution, which is what embedding in a book is).
+	DisplayOnly bool
 
 	owner     any      // the editor whose document brought a FromDocument font
 	displaced *WebFont // the store copy a FromDocument font stands in front of
@@ -520,6 +530,11 @@ func registerWebFont(f WebFont) error {
 	replaced := false
 	for i := range webFonts {
 		if webFonts[i].ID == f.ID {
+			if webFonts[i].FromApp {
+				// The app installed this family itself (appfont.go).
+				fontMu.Unlock()
+				return fmt.Errorf("%w: %q", ErrFontHeldByApp, f.Label)
+			}
 			if webFonts[i].FromDocument {
 				// The loaded document provides this family from its own
 				// file, and that stands while the document is loaded.

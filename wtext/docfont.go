@@ -173,18 +173,24 @@ func cleanFontDescriptors(style, weight, urange string) (string, string, string)
 // descriptors normalized and its checksum computed. Faces that fail are
 // dropped one by one; the family is refused only when none is left.
 func checkDocumentFont(family string, faces []WebFontSource) (string, []WebFontSource, error) {
+	return checkFontFaces(ErrDocFont, family, faces, MaxDocFontFaces(), MaxDocFontFileLen)
+}
+
+// checkFontFaces is the vetting both byte doors share (a document's own
+// files, the app's): at most limit faces, each at most maxLen bytes. Its
+// errors wrap kind, the door's own sentinel.
+func checkFontFaces(kind error, family string, faces []WebFontSource, limit, maxLen int) (string, []WebFontSource, error) {
 	family, err := cleanFamilyName(family)
 	if err != nil {
-		return "", nil, fmt.Errorf("%w: %w", ErrDocFont, err)
+		return "", nil, fmt.Errorf("%w: %w", kind, err)
 	}
-	limit := MaxDocFontFaces()
 	var out []WebFontSource
 	seen := map[string]bool{}
 	for _, f := range faces {
 		if len(out) >= limit {
 			break
 		}
-		if len(f.Data) == 0 || len(f.Data) > MaxDocFontFileLen {
+		if len(f.Data) == 0 || len(f.Data) > maxLen {
 			continue
 		}
 		format, ok := SniffFontFormat(f.Data)
@@ -204,7 +210,7 @@ func checkDocumentFont(family string, faces []WebFontSource) (string, []WebFontS
 		})
 	}
 	if len(out) == 0 {
-		return "", nil, fmt.Errorf("%w: %q has no usable font file", ErrDocFont, family)
+		return "", nil, fmt.Errorf("%w: %q has no usable font file", kind, family)
 	}
 	return family, out, nil
 }
@@ -378,11 +384,21 @@ func dropDocumentFonts(owner any, forget bool) {
 	notifyWebFonts()
 }
 
-// documentHoldsFont reports whether a loaded document provides the family
-// with this id from its own file.
-func documentHoldsFont(id string) bool {
+// heldFontErr says why a store copy of the family with this id may not be
+// installed now: the app provides it (ErrFontHeldByApp), or a loaded
+// document provides it from its own file (ErrFontHeldByDocument). nil
+// when the slot is free or holds a store copy.
+func heldFontErr(id, family string) error {
 	wf, ok := webFontByID(id)
-	return ok && wf.FromDocument
+	switch {
+	case !ok:
+		return nil
+	case wf.FromApp:
+		return fmt.Errorf("%w: %q", ErrFontHeldByApp, family)
+	case wf.FromDocument:
+		return fmt.Errorf("%w: %q", ErrFontHeldByDocument, family)
+	}
+	return nil
 }
 
 // registerDocumentFont puts a document font in the registry. The
@@ -395,8 +411,9 @@ func documentHoldsFont(id string) bool {
 //
 // What only the registry can see is enforced here: one document's fonts
 // stay within MaxDocFontFaces() in total, and a family another editor's
-// document holds is not taken from it. Re-registering a family the same
-// document already brought replaces it.
+// document holds is not taken from it, nor one the app installed itself
+// (ErrFontHeldByApp). Re-registering a family the same document already
+// brought replaces it.
 func registerDocumentFont(owner any, family string, srcs []WebFontSource) error {
 	id := fontSlug(family)
 	fontMu.Lock()
@@ -405,6 +422,11 @@ func registerDocumentFont(owner any, family string, srcs []WebFontSource) error 
 	var displaced *WebFont
 	for i, wf := range webFonts {
 		switch {
+		case wf.ID == id && wf.FromApp:
+			// The app installed this family itself, and the app's choice
+			// is explicit where a document's is not (appfont.go).
+			fontMu.Unlock()
+			return fmt.Errorf("%w: %q", ErrFontHeldByApp, family)
 		case wf.ID == id && wf.FromDocument && wf.owner != owner:
 			// Another editor on the page holds this family from ITS
 			// document; the registry has one slot per family.

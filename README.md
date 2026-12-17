@@ -2303,6 +2303,48 @@ between a fallback and a mystery.
 Known limit: the font registry is one per page, so with two `w-text` on the
 same page the face picker of one lists the font the other's document
 brought.
+
+**Fonts the app supplies — `wtext.AddAppFontData`.** An app that edits a
+known kind of work brings its own typography: a book production tool has
+the book's faces on hand, licensed by whoever runs it, and wants them in the
+editor for every chapter it opens. A document font cannot do that (it
+leaves with its document) and a store font exists only if a libre catalog
+carries the face. The app hands the bytes over itself:
+
+```go
+wtext.AddAppFontData("EB Garamond", []wtext.WebFontSource{
+    {Style: "normal", Weight: "400", Data: regular},
+    {Style: "italic", Weight: "400", Data: italic},
+}, wtext.AppFontOptions{Embed: true}, func(err error) { /* … */ })
+// later, if ever:
+wtext.RemoveAppFont("EB Garamond")
+```
+
+- It serves EVERY document and stays until `RemoveAppFont`; loading
+  another document does not touch it (`WebFont.FromApp`).
+- It WINS over a store copy and over a document's own file of the same
+  family — the app's choice is explicit, a document may come from
+  anywhere. A store copy it stands in front of comes back on removal; a
+  store font or a document font arriving while it is installed is refused
+  (`wtext.ErrFontHeldByApp`), and importing a book that carries the family
+  leaves the app's font in place without asking the book's file or the
+  stores.
+- `AppFontOptions.Embed` decides whether an export may put the files in
+  the book. The default is **false — display only** (`WebFont.DisplayOnly`):
+  embedding is redistribution, and a license that covers the screen does
+  not always cover a book, so it has to be asked for.
+- It has no store URL and is never written into a document: a style
+  library skips it, no `wt-cfg-*` property remembers it, and wings does
+  not keep its bytes in the browser's private store. Keeping them — and
+  their license — is the app's business; it had them to begin with.
+
+The bytes get the same vetting as a document's: magic number, a size bound
+(`wtext.MaxAppFontFileLen`, the store bound, 8 MiB; at most
+`wtext.MaxAppFontFaces` files per family) and the browser's `FontFace`
+sanitizer has the last word. The app is trusted with the CHOICE of fonts,
+not with their contents — they may well come from a file a user picked.
+`wtext.DisableWebFonts()` closes this door too.
+
 The
 portable half (`Build`, `Filename`, `Open`, `Book.Document`) is unit-tested
 natively — the tests unzip the output and feed every document to

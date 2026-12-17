@@ -163,6 +163,17 @@ Do not propose a private cascade or selector engine.
   `shadowRoot.getSelection()`; the caret is refused in collapsible
   whitespace (insert NBSP); `MutationObserver` records must be consumed from
   the callback argument.
+- **An app font (`appfont.go`) is the fourth door and outranks the
+  others.** `FromApp` fonts serve every document, win over store copies AND
+  document fonts (both refused with `ErrFontHeldByApp`, checked in
+  `registerWebFont`, `registerDocumentFont` and `heldFontErr`, the store
+  door's last check before faces reach the page). Their faces live in the
+  browser under the `appFontOwner` key, which no editor equals, so a
+  content load never releases them; a document font they push out has its
+  faces released under ITS owner before the app's are activated.
+  `DisplayOnly` (the default of `AppFontOptions`) keeps them out of
+  `wtextepub.usedWebFonts`. Vetting is `checkFontFaces`, shared with the
+  document door, with the store size bound.
 - **Fonts have three doors, and one of them owns its font.** Store URL
   (`AddFont`), store by family name (`AddDocumentFont`) and the document's
   own bytes (`AddDocumentFontData`, `wtext/docfont.go`). A font from bytes

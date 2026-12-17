@@ -8,6 +8,31 @@ bumps may carry breaking changes).
 This is a curated history — release highlights, not every patch. For the full
 per-commit record see the git log and tags.
 
+## [Unreleased]
+
+### Added
+- **Fonts the app supplies (`wtext.AddAppFontData`).** An app that edits a
+  known kind of work — a book production tool — has its own licensed faces
+  and wants them in the editor for every document it opens. A document font
+  leaves with its document and a store font exists only if a libre catalog
+  carries the face, so the app now hands the bytes over itself:
+  `AddAppFontData(family, faces, AppFontOptions{Embed}, done)` installs a
+  font for EVERY document until `RemoveAppFont(family)`
+  (`WebFont.FromApp`). It wins over a store copy and over a document's own
+  file of the same family: those are refused with `ErrFontHeldByApp`, a
+  store copy already installed is set aside and returns on removal, and
+  `wtextepub` importing a book that carries the family leaves the app's
+  font in place without asking the book's file or the stores.
+  `AppFontOptions.Embed` decides whether an export may embed it; the
+  default is false, **display only** (`WebFont.DisplayOnly`), because
+  embedding is redistribution and a license covering the screen does not
+  always cover a book. Same vetting as document fonts (magic number, the
+  browser's sanitizer), with the store's size bound
+  (`MaxAppFontFileLen`, 8 MiB; `MaxAppFontFaces` files per family). It is
+  never written into a document or a style library and wings does not keep
+  its bytes: persisting them, and their license, is the app's business.
+  Also exported: `ErrAppFont`.
+
 ## [0.29.0] — 2026-11-15
 
 ### Added

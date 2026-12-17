@@ -83,8 +83,8 @@ func AddFont(rawURL string, done func(family string, err error)) {
 		// waits between it and the faces reaching the page, because a face
 		// added later wins the browser's font matching: store faces slipped
 		// in after the document's would quietly render instead of them.
-		if documentHoldsFont(id) {
-			finish("", fmt.Errorf("%w: %q", ErrFontHeldByDocument, family))
+		if err := heldFontErr(id, family); err != nil {
+			finish("", err)
 			return
 		}
 		fonts := js.Global().Get("document").Get("fonts")

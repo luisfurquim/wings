@@ -246,7 +246,7 @@ func TestDocumentBytesWinOverTheStore(t *testing.T) {
 	if err := registerWebFont(store); !errors.Is(err, ErrFontHeldByDocument) {
 		t.Errorf("late store copy: err = %v, want ErrFontHeldByDocument", err)
 	}
-	if !documentHoldsFont("inter") {
+	if err := heldFontErr("inter", "Inter"); !errors.Is(err, ErrFontHeldByDocument) {
 		t.Error("the late store copy displaced the document's font")
 	}
 
