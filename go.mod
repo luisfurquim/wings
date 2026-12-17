@@ -1,20 +1,20 @@
 module github.com/luisfurquim/wings
 
-go 1.25.0
+go 1.26.0
 
-toolchain go1.26.4
+toolchain go1.27.5
 
 require github.com/luisfurquim/goose v0.1.0
 
 require (
 	github.com/fsnotify/fsnotify v1.10.1
-	golang.org/x/crypto v0.51.0
-	golang.org/x/mod v0.35.0
-	golang.org/x/net v0.55.0
-	golang.org/x/text v0.37.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/mod v0.42.0
+	golang.org/x/net v0.64.0
+	golang.org/x/text v0.44.0
 )
 
-require golang.org/x/sys v0.45.0 // indirect
+require golang.org/x/sys v0.50.0 // indirect
 
 // These releases wrongly shipped the local-dev go.work in the module zip; its
 // sub-module `use` entries are missing from the zip, so building gen_i18n from

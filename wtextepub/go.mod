@@ -1,6 +1,6 @@
 module github.com/luisfurquim/wings/wtextepub
 
-go 1.25.0
+go 1.26.0
 
 // Nested module: releases use the directory-prefixed tag (wtextepub/vX.Y.Z),
 // and the wings require must first ship the contract this module builds on
@@ -8,12 +8,12 @@ go 1.25.0
 require (
 	github.com/luisfurquim/ugarit v0.0.4
 	github.com/luisfurquim/wings v0.25.0
-	golang.org/x/net v0.55.0
+	golang.org/x/net v0.64.0
 )
 
 require (
 	github.com/luisfurquim/goose v0.1.0
-	golang.org/x/text v0.37.0
+	golang.org/x/text v0.44.0
 )
 
 require (
