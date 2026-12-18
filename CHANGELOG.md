@@ -8,6 +8,21 @@ bumps may carry breaking changes).
 This is a curated history — release highlights, not every patch. For the full
 per-commit record see the git log and tags.
 
+## [Unreleased]
+
+### Added
+- **A document's fonts can follow the user to another machine
+  (`wtext.SetFontSync`).** The fonts a document brought as bytes live in
+  the browser's private store; with an app-supplied transport
+  (`FontSync{Upload, Fetch}`) and a 32-byte per-user key
+  (`FontSyncOptions.UserKey`), each file is also sent to the app's server
+  once, and fetched back when a document is opened where the store lacks
+  it. wings encrypts it itself — XChaCha20-Poly1305 in Go, ids that are
+  HMACs of the checksum — so the app and its server only see opaque blobs;
+  what comes back is authenticated, proven against the document's
+  checksum and vetted. Off unless the app turns it on. Also exported:
+  `FontSyncKeyLen`, `FontSyncTimeout`, `ErrFontSync`.
+
 ## [0.31.0] — 2026-12-17
 
 ### Added

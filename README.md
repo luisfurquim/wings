@@ -2361,6 +2361,38 @@ The bytes get the same vetting as a document's: magic number, a size bound
 sanitizer has the last word. The app is trusted with the CHOICE of fonts,
 not with their contents — they may well come from a file a user picked.
 `wtext.DisableWebFonts()` closes this door too.
+
+**A document's fonts on the app's server — `wtext.SetFontSync`.** A font a
+document brought as bytes is kept in the browser's private store, so on
+another machine — or after the site data is cleared — that text falls back.
+An app with its own server can give such fonts a second home, and only
+**encrypted per user**: wings never sends a font anywhere by itself, and
+the app never sees one, only opaque blobs under opaque names.
+
+```go
+wtext.SetFontSync(mySync, wtext.FontSyncOptions{UserKey: key}) // 32 bytes per user
+// mySync implements:
+//   Upload(id string, blob []byte, done func(error))
+//   Fetch(id string, done func(blob []byte, err error)) // nil blob = not there
+```
+
+When a document font is stored, each file is sent once (a record next to
+the files remembers what went up, per key). When a document is opened and
+a file is not in the store, it is fetched, and kept again. All the crypto
+is Go, no browser crypto API: HKDF-SHA256 derives a cipher key and a naming
+key from the user's key; a file's id on the server is
+HMAC-SHA256(naming key, its SHA-256), so the server cannot tell which font
+it holds nor link one font across users; the blob is
+XChaCha20-Poly1305 with a random nonce and the id as additional data
+(chosen over AES-GCM because Go's AES in wasm indexes tables with the
+secret). What comes back is bounded, authenticated, proven against the
+SHA-256 the document recorded, and vetted like any document font; a blob
+that fails stays missing and the log names the face. Deriving and
+protecting the user key is the app's job — wings keeps its derived keys
+only while sync is on and zeroes them on `SetFontSync(nil, …)`. Only
+document fonts are synced (app fonts are the app's own), and nothing is
+synced when the app keeps no document fonts (`SetDocFontStoreLimit(0)`).
+
 **A book of several documents — `wtextepub.BuildBook`.** An app that
 organizes documents as a book (chapters, a title page, an appendix)
 packages them in one EPUB:

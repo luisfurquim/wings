@@ -489,6 +489,14 @@ already do:
   in OPFS — persisting the bytes, and their license, is the app's job.
   Use this, not `AddDocumentFontData`, for fonts that belong to the app:
   a document font leaves when the editor loads another document.
+- **`wtext.SetFontSync(sync, wtext.FontSyncOptions{UserKey})`** — lets a
+  document's own fonts follow the user to another machine through the APP's
+  server: `sync` implements `Upload(id, blob, done)` / `Fetch(id, done)`,
+  `UserKey` is 32 secret bytes per user (the app derives and protects it).
+  wings encrypts every file itself and the app only moves opaque blobs under
+  opaque ids — never send document fonts to a server any other way. Only
+  document fonts; off by default; `SetFontSync(nil, …)` turns it off and
+  zeroes the keys.
 
 Classes apply with the **Word split**: character declarations become
 `<span class>` on the exact range, paragraph declarations mark the touched

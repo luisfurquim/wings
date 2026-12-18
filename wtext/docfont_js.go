@@ -10,7 +10,8 @@ package wtext
 //
 // Nothing here goes to the network, and nothing is written anywhere but
 // this browser's private store: a font of unknown license that a user's
-// book carries is not this library's to copy onto a server.
+// book carries is not this library's to copy onto a server. The one
+// exception is the app's own choice, encrypted per user (fontsync.go).
 //
 // Everything that waits on a promise runs on its own goroutine. None of
 // it may be reached synchronously from a JS-invoked callback: the wait
@@ -263,6 +264,7 @@ func storeDocFiles(srcs []WebFontSource) {
 		}
 		idx := touchDocFontIndex(dir, used)
 		pruneDocFontStore(dir, idx)
+		syncStoredFiles(dir, files)
 	}()
 }
 
@@ -284,23 +286,33 @@ func touchDocFontIndex(dir js.Value, sums []string) docFontIndex {
 }
 
 func readDocFontIndex(dir js.Value) docFontIndex {
-	handle, err := callAwait("opfs lookup", dir, "getFileHandle", docFontIndexName)
+	data, ok := readStoreText(dir, docFontIndexName, maxDocFontIndexLen)
+	if !ok {
+		return docFontIndex{} // first use, or unreadable: an empty index
+	}
+	return decodeDocFontIndex(data)
+}
+
+// readStoreText reads one of the store's own small bookkeeping files,
+// bounded. ok is false when it is absent, empty, too big or unreadable.
+func readStoreText(dir js.Value, name string, maxLen int) (data []byte, ok bool) {
+	handle, err := callAwait("opfs lookup", dir, "getFileHandle", name)
 	if err != nil {
-		return docFontIndex{} // first use: there is no index yet
+		return nil, false
 	}
 	file, err := callAwait("opfs file", handle, "getFile")
 	if err != nil {
-		return docFontIndex{}
+		return nil, false
 	}
 	size, err := jsguard.Value("opfs size", func() int { return file.Get("size").Int() })
-	if err != nil || size <= 0 || size > maxDocFontIndexLen {
-		return docFontIndex{}
+	if err != nil || size <= 0 || size > maxLen {
+		return nil, false
 	}
 	text, err := callAwait("opfs read", file, "text")
 	if err != nil {
-		return docFontIndex{}
+		return nil, false
 	}
-	return decodeDocFontIndex([]byte(text.String()))
+	return []byte(text.String()), true
 }
 
 // listDocFontStore enumerates the font files in the store. Anything not
@@ -472,34 +484,19 @@ func (e *Editor) restoreDocumentFonts() {
 	}
 	load := docFontLoad(e)
 	go func() {
-		docFontStoreGate <- struct{}{}
-		defer func() { <-docFontStoreGate }()
-		dir, err := openDocFontDir(false)
-		if err != nil {
-			for _, ref := range refs {
-				G.Logf(1, "wtext: the document uses its own font %q, whose file is not stored in this browser (%v); that text keeps its fallback font\n",
-					ref.Family, err)
-			}
-			return
+		have := readStoredFaces(refs)
+		if fetched := fetchMissingFaces(refs, have); fetched > 0 {
+			G.Logf(2, "wtext: %d document font file(s) came back from the app's server\n", fetched)
 		}
-		var read []string
-		// Reading does not change a file's modification time; the index is
-		// what tells the pruner these were used today.
-		defer func() {
-			if len(read) > 0 {
-				touchDocFontIndex(dir, read)
-			}
-		}()
 		for _, ref := range refs {
 			var faces []WebFontSource
 			for _, f := range ref.Faces {
-				data, err := readDocFontFile(dir, f.Sum)
-				if err != nil {
-					G.Logf(1, "wtext: document font %q %s/%s is not available in this browser: %v\n",
-						ref.Family, f.Style, f.Weight, err)
+				data, ok := have[f.Sum]
+				if !ok {
+					G.Logf(1, "wtext: document font %q %s/%s is not available in this browser; that text keeps its fallback font\n",
+						ref.Family, f.Style, f.Weight)
 					continue
 				}
-				read = append(read, f.Sum)
 				faces = append(faces, WebFontSource{Style: f.Style, Weight: f.Weight, Range: f.Range, Data: data})
 			}
 			if len(faces) == 0 {
@@ -516,4 +513,37 @@ func (e *Editor) restoreDocumentFonts() {
 			})
 		}
 	}()
+}
+
+// readStoredFaces reads from the private store every face the references
+// name, keyed by checksum. Faces it does not hold are simply absent.
+func readStoredFaces(refs []docFontRef) map[string][]byte {
+	have := map[string][]byte{}
+	docFontStoreGate <- struct{}{}
+	defer func() { <-docFontStoreGate }()
+	dir, err := openDocFontDir(false)
+	if err != nil {
+		return have // nothing stored in this browser yet
+	}
+	var read []string
+	for _, ref := range refs {
+		for _, f := range ref.Faces {
+			if _, ok := have[f.Sum]; ok {
+				continue
+			}
+			data, err := readDocFontFile(dir, f.Sum)
+			if err != nil {
+				G.Logf(3, "wtext: document font file %s is not in this browser's store: %v\n", f.Sum, err)
+				continue
+			}
+			have[f.Sum] = data
+			read = append(read, f.Sum)
+		}
+	}
+	// Reading does not change a file's modification time; the index is
+	// what tells the pruner these were used today.
+	if len(read) > 0 {
+		touchDocFontIndex(dir, read)
+	}
+	return have
 }

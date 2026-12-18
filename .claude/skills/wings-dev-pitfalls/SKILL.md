@@ -193,8 +193,11 @@ Do not propose a private cascade or selector engine.
   installed store copy is kept in `displaced` and restored on drop, and
   `AddFont` re-checks `documentHoldsFont` right before adding faces, because
   the face added LAST wins the browser's matching. Do not give it a URL, persist its bytes in `Content()`
-  (rebuilt per keystroke), or send them to a server — the user ruled that
-  out for licensing reasons unless encrypted per user.
+  (rebuilt per keystroke), or send them to a server in clear — the user
+  ruled that out for licensing reasons. The ONE way out is `SetFontSync`
+  (`wtext/fontsync.go`): opt-in by the app, encrypted per user by wings
+  itself (XChaCha20-Poly1305 in Go; the user rejects WebCrypto, and Go's
+  AES in wasm is table-based), opaque HMAC ids. Keep it the only path.
 - **The font store in OPFS shares the origin's quota with the app**, hence
   its own cap and a replaceable pruner (`wtext/docfontstore.go`). The
   pruner is app code: `planDocFontPrune` calls it under `jsguard` with a
