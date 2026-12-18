@@ -1211,6 +1211,9 @@ loc, err := location.Get()
 
 // Get top.location.href as *url.URL (useful inside iframes)
 topLoc, err := location.GetTop()
+if errors.Is(err, location.ErrCrossOrigin) {
+    // inside a frame of another origin: the browser does not tell
+}
 ```
 
 ### wings.KeyStorage — Storage Interface
@@ -1303,12 +1306,18 @@ if errors.Is(err, localstorage.ErrKeyNotFound) {
     // key does not exist
 }
 
-// Check existence and get stored string length
+// Check existence and get the stored string's length in UTF-8 bytes
 exists, size, err := kv.Exists("username")
 
 // Remove a key
 err := kv.Del("username")
 ```
+
+Where the page cannot use `localStorage` — a sandboxed frame, site data
+blocked, a private mode that refuses storage — every `KV` method returns
+`localstorage.ErrUnavailable` (`LS` logs it), and a refused write returns
+the browser's error (`QuotaExceededError`). Importing the package is safe
+in any context: storage is reached when used, never at init.
 
 #### LS — Legacy API
 

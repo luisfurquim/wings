@@ -55,6 +55,14 @@ headless sweeps — a probe aimed at the bug in hand is fine).
 
 ## Runtime core
 
+- **`jsguard.Do`/`Value` (and any `recover`) do NOT catch an exception
+  from a property getter or setter** — `js.Value.Get`/`Set` have no
+  try/catch in `wasm_exec.js`, the program simply ends. Use
+  `jsguard.Get`/`Set` for `localStorage`, `sessionStorage`, `cookie`,
+  `serviceWorker`, another window's `location`, and any setter that
+  Trusted Types guards. A `guard(..., func(){ x = obj.Get(p) })` looks safe
+  and is not: `w-text`'s decision store had exactly that, with a comment
+  saying it was.
 - **Triggers resolve by walking up prana ancestors** until one declares the
   named handler (`buildTrigger` in `prana.go`). Consequences: container
   widgets need no pass-through handlers; and an element moved out of its

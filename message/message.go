@@ -11,6 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall/js"
+
+	"github.com/luisfurquim/wings/internal/jsguard"
 )
 
 var (
@@ -63,9 +65,21 @@ func RegisterReplyType(msgType string) {
 	ensureListener()
 }
 
+// serviceWorker returns navigator.serviceWorker, or undefined where the
+// browser refuses it: the getter THROWS (SecurityError) in a sandboxed
+// frame, and an exception raised by a getter ends the wasm program when
+// read with js.Value.Get, so it is read through jsguard.
+func serviceWorker() js.Value {
+	sw, err := jsguard.Get("navigator.serviceWorker", jsGlobal.Get("navigator"), "serviceWorker")
+	if err != nil {
+		return js.Undefined()
+	}
+	return sw
+}
+
 func ensureListener() {
 	once.Do(func() {
-		sw := jsGlobal.Get("navigator").Get("serviceWorker")
+		sw := serviceWorker()
 		if sw.IsUndefined() || sw.IsNull() {
 			return
 		}
@@ -114,7 +128,7 @@ func ensureListener() {
 // getController returns the Service Worker controller, or an error if unavailable.
 // Uses polling with setTimeout to wait up to maxWait milliseconds.
 func getController() (js.Value, error) {
-	sw := jsGlobal.Get("navigator").Get("serviceWorker")
+	sw := serviceWorker()
 	if sw.IsUndefined() || sw.IsNull() {
 		return js.Value{}, errors.New("message: serviceWorker not supported")
 	}

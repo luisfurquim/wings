@@ -38,6 +38,18 @@ model. In the browser none of that exists — some djb tactics become
 - Every `js.Value` arriving from the DOM, `fetch`, events, or postMessage is
   hostile input (sec-hostile-input applies): check `.Type()` before `.String()`
   / `.Int()`; a wrong-type access panics — and a panic is total (rule 1).
+- **A throwing property accessor is not a panic, it is the end.** A property whose GETTER or SETTER throws is worse than a panic: `js.Value.Get`
+and `js.Value.Set` do not catch the exception at all (only `Call` does, in
+`wasm_exec.js`), so it unwinds past every `recover` and the wasm program
+ends. In Chromium, reading `localStorage`, `sessionStorage`,
+`document.cookie` or `navigator.serviceWorker` throws in a sandboxed frame
+(or with site data blocked), `top.location.href` throws in any frame of
+another origin, and `innerHTML` and its kin throw under Trusted Types.
+  Read and write such properties with `jsguard.Get(op, obj, prop)` /
+  `jsguard.Set(op, obj, prop, v)`, which go through `Reflect.get`/`set`
+  CALLED, and never in a package-level `var` (importing the package would
+  be fatal). `internal/jsguard/sweep_test.go` fails on a direct read of the
+  known ones.
 - **A call made with foreign data needs a guard: `internal/jsguard`.** Type
   checks cover a wrong-type access, not a method that THROWS — `matches()` on
   a selector a book wrote, `new Intl.NumberFormat` on a locale from a catalog,

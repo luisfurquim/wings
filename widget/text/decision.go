@@ -280,11 +280,17 @@ func (t *toolbar) remember(key, choice string) {
 
 // localStore returns window.localStorage, or undefined where it cannot be
 // reached — merely READING the property throws in a browser with storage
-// disabled (Safari's private mode, a third-party frame with cookies
-// blocked), and an exception through syscall/js is a panic: total loss.
-func localStore() (store js.Value) {
-	store = js.Undefined()
-	guard("localStorage", func() { store = js.Global().Get("localStorage") })
+// disabled (Safari's private mode, a sandboxed frame, a third-party frame
+// with cookies blocked). An exception raised by a property GETTER is not
+// a panic: js.Value.Get does not catch it, recover() never sees it and
+// the wasm program ends. jsguard.Get reads it through a call, where the
+// exception is caught.
+func localStore() js.Value {
+	store, err := jsguard.Get("window.localStorage", js.Global(), "localStorage")
+	if err != nil {
+		G.Logf(1, "w-text: %v\n", err)
+		return js.Undefined()
+	}
 	return store
 }
 

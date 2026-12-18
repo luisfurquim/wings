@@ -56,6 +56,18 @@ this is what *you* still own.
   }
   ```
 
+  The guard covers METHODS only. A property whose GETTER or SETTER throws is worse than a panic: `js.Value.Get`
+  and `js.Value.Set` do not catch the exception at all (only `Call` does, in
+  `wasm_exec.js`), so it unwinds past every `recover` and the wasm program
+  ends. In Chromium, reading `localStorage`, `sessionStorage`,
+  `document.cookie` or `navigator.serviceWorker` throws in a sandboxed frame
+  (or with site data blocked), `top.location.href` throws in any frame of
+  another origin, and `innerHTML` and its kin throw under Trusted Types.
+  Read those through a call instead —
+  `js.Global().Get("Reflect").Call("get", obj, "localStorage")` inside the
+  guard — and never in a package-level `var`, where importing the package
+  is already fatal.
+
   Guard a BLOCK when the operations fail as a unit (building a formatter is a
   dozen JS calls). And log it: a guard that silently returns a zero value turns
   a browser refusal into a mystery — formatting that quietly comes out wrong

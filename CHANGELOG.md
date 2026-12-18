@@ -10,7 +10,24 @@ per-commit record see the git log and tags.
 
 ## [Unreleased]
 
+### Fixed
+- **Reading a property whose getter throws no longer ends the wasm
+  program.** `js.Value.Get`/`Set` do not catch JS exceptions (only `Call`
+  does), so no `recover` could stop them. Four sites could die this way:
+  `localstorage` read `window.localStorage` at package init (fatal on
+  import in a sandboxed frame or with site data blocked), `w-text`'s
+  decision store, `location.GetTop` in a frame of another origin, and
+  `message` reading `navigator.serviceWorker` in a sandboxed frame. They
+  now go through the new internal `jsguard.Get`/`Set`, and a test fails
+  on a direct read of these properties.
+- **`localstorage` reports failures**: `KV` methods return
+  `ErrUnavailable` without storage and the browser's error when a write is
+  refused (quota), instead of a panic; `KV.Exists` panicked on every
+  existing key (`Value.Get` on a JS string) and now returns its length in
+  UTF-8 bytes.
+
 ### Added
+- **`localstorage.ErrUnavailable`** and **`location.ErrCrossOrigin`**.
 - **A document's fonts can follow the user to another machine
   (`wtext.SetFontSync`).** The fonts a document brought as bytes live in
   the browser's private store; with an app-supplied transport

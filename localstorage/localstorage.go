@@ -6,17 +6,48 @@ package localstorage
 
 import (
 	"errors"
+	"fmt"
 	"syscall/js"
 
 	"github.com/luisfurquim/wings"
 	"github.com/luisfurquim/wings/codec"
+	"github.com/luisfurquim/wings/internal/jsguard"
 )
 
 // ErrKeyNotFound is returned by LS.Get (and KV.Get) when the key does not
 // exist in localStorage.
 var ErrKeyNotFound = errors.New("localstorage: key not found")
 
-var storage = wings.JSGlobal().Get("localStorage")
+// ErrUnavailable is returned when this browsing context has no usable
+// localStorage: a sandboxed frame, site data blocked by the user or by
+// the browser's policy, a private mode that refuses storage. Merely
+// READING window.localStorage throws there, and a JS exception raised by
+// a property getter cannot be recovered in Go — it ends the wasm program
+// — so the property is read through jsguard, at each use rather than
+// once at package init: importing this package must never be fatal.
+var ErrUnavailable = errors.New("localstorage: not available in this browsing context")
+
+// storage returns window.localStorage, or ErrUnavailable.
+func storage() (js.Value, error) {
+	st, err := jsguard.Get("window.localStorage", wings.JSGlobal(), "localStorage")
+	if err != nil {
+		return js.Undefined(), fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	if st.IsNull() || st.IsUndefined() {
+		return js.Undefined(), ErrUnavailable
+	}
+	return st, nil
+}
+
+// call runs a Storage method; a thrown exception (QuotaExceededError on
+// setItem, SecurityError once storage is revoked) comes back as an error.
+func call(op string, args ...any) (js.Value, error) {
+	st, err := storage()
+	if err != nil {
+		return js.Undefined(), err
+	}
+	return jsguard.Value("localStorage."+op, func() js.Value { return st.Call(op, args...) })
+}
 
 // Encoder encodes a Go value into a string for storage.
 type Encoder interface {
@@ -42,7 +73,6 @@ type defaultCodec = codec.Codec
 type LS struct {
 	enc Encoder
 	dec Decoder
-	st  js.Value
 }
 
 // New creates a localStorage wrapper with the given encoder/decoder.
@@ -55,19 +85,18 @@ func New(enc Encoder, dec Decoder) *LS {
 	if dec == nil {
 		dec = defaultCodec{}
 	}
-	return &LS{
-		enc: enc,
-		dec: dec,
-		st:  storage,
-	}
+	return &LS{enc: enc, dec: dec}
 }
 
-// Set stores val under key using the configured Encoder.
+// Set stores val under key using the configured Encoder. A failure (no
+// storage, quota exceeded) is logged, not returned.
 //
 // Deprecated: Set does not return an error. Use NewKV which returns a
 // wings.KeyStorage implementation instead.
 func (ls *LS) Set(key string, val any) {
-	ls.st.Call("setItem", key, ls.enc.Encode(val))
+	if _, err := call("setItem", key, ls.enc.Encode(val)); err != nil {
+		wings.G.Logf(1, "localstorage: %q not stored: %v\n", key, err)
+	}
 }
 
 // Get reads key from localStorage and decodes it into outval using the
@@ -77,39 +106,54 @@ func (ls *LS) Set(key string, val any) {
 // Deprecated: Use NewKV which returns a wings.KeyStorage implementation
 // instead.
 func (ls *LS) Get(key string, outval any) error {
-	v := ls.st.Call("getItem", key)
+	v, err := call("getItem", key)
+	if err != nil {
+		return err
+	}
 	if v.IsNull() || v.IsUndefined() {
 		return ErrKeyNotFound
 	}
 	return ls.dec.Decode(v.String(), outval)
 }
 
-// Del removes key from localStorage.
+// Del removes key from localStorage. A failure is logged, not returned.
 //
 // Deprecated: Del does not return an error. Use NewKV which returns a
 // wings.KeyStorage implementation instead.
 func (ls *LS) Del(key string) {
-	ls.st.Call("removeItem", key)
+	if _, err := call("removeItem", key); err != nil {
+		wings.G.Logf(1, "localstorage: %q not removed: %v\n", key, err)
+	}
 }
 
-// Clear removes all keys from localStorage.
+// Clear removes all keys from localStorage. A failure is logged.
 func (ls *LS) Clear() {
-	ls.st.Call("clear")
+	if _, err := call("clear"); err != nil {
+		wings.G.Logf(1, "localstorage: not cleared: %v\n", err)
+	}
 }
 
 // Key returns the key name at the given index.
 // Returns ("", false) if the index is out of range.
 func (ls *LS) Key(index int) (string, bool) {
-	v := ls.st.Call("key", index)
-	if v.IsNull() || v.IsUndefined() {
+	v, err := call("key", index)
+	if err != nil || v.IsNull() || v.IsUndefined() {
 		return "", false
 	}
 	return v.String(), true
 }
 
-// Len returns the number of keys in localStorage.
+// Len returns the number of keys in localStorage (0 when there is none).
 func (ls *LS) Len() int {
-	return ls.st.Get("length").Int()
+	st, err := storage()
+	if err != nil {
+		return 0
+	}
+	n, err := jsguard.Get("localStorage.length", st, "length")
+	if err != nil || n.Type() != js.TypeNumber {
+		return 0
+	}
+	return n.Int()
 }
 
 // ── KV (wings.KeyStorage implementation) ────────────────────────────────────
@@ -121,7 +165,6 @@ func (ls *LS) Len() int {
 type KV struct {
 	enc Encoder
 	dec Decoder
-	st  js.Value
 }
 
 // NewKV creates a KV instance that implements wings.KeyStorage backed by
@@ -135,14 +178,16 @@ func NewKV(enc Encoder, dec Decoder) *KV {
 	if dec == nil {
 		dec = defaultCodec{}
 	}
-	return &KV{enc: enc, dec: dec, st: storage}
+	return &KV{enc: enc, dec: dec}
 }
 
 // Set stores val under key. The value is passed through the configured
-// Encoder before being written to localStorage.
+// Encoder before being written to localStorage. It returns
+// ErrUnavailable without storage, and the browser's error when the write
+// is refused (QuotaExceededError).
 func (kv *KV) Set(key string, val any) error {
-	kv.st.Call("setItem", key, kv.enc.Encode(val))
-	return nil
+	_, err := call("setItem", key, kv.enc.Encode(val))
+	return err
 }
 
 // Get retrieves the value stored under key and decodes it into outval.
@@ -150,7 +195,10 @@ func (kv *KV) Set(key string, val any) error {
 // passed through the configured Decoder.
 // Returns ErrKeyNotFound if the key does not exist.
 func (kv *KV) Get(key string, outval any) error {
-	v := kv.st.Call("getItem", key)
+	v, err := call("getItem", key)
+	if err != nil {
+		return err
+	}
 	if v.IsNull() || v.IsUndefined() {
 		return ErrKeyNotFound
 	}
@@ -159,15 +207,20 @@ func (kv *KV) Get(key string, outval any) error {
 
 // Del removes the key from localStorage.
 func (kv *KV) Del(key string) error {
-	kv.st.Call("removeItem", key)
-	return nil
+	_, err := call("removeItem", key)
+	return err
 }
 
-// Exists checks whether key exists and returns its stored string length.
+// Exists checks whether key exists and returns the length of its stored
+// string, in UTF-8 bytes.
 func (kv *KV) Exists(key string) (bool, int64, error) {
-	v := kv.st.Call("getItem", key)
+	v, err := call("getItem", key)
+	if err != nil {
+		return false, 0, err
+	}
 	if v.IsNull() || v.IsUndefined() {
 		return false, 0, nil
 	}
-	return true, int64(v.Get("length").Int()), nil
+	// Measured in Go: v is a JS string, and Value.Get on a string panics.
+	return true, int64(len(v.String())), nil
 }

@@ -2,8 +2,9 @@
 //
 // The house rule of this codebase: a panic in a wasm frontend takes the
 // whole application down — the user's unsaved document with it — so
-// nothing that crosses into JavaScript may panic. A JS exception reaching
-// Go through syscall/js IS a panic, and a DOM call made with foreign data
+// nothing that crosses into JavaScript may panic. A JS exception raised by
+// a method called through js.Value.Call IS a panic (one raised by a
+// property getter or setter is worse; see Get and Set), and a DOM call made with foreign data
 // throws for reasons we cannot rule out in advance: `matches()` on a
 // selector a book wrote, `Intl.NumberFormat` on a locale from a catalog,
 // a method a browser version does not have.
@@ -14,9 +15,12 @@
 // left numbers rendering wrong with no clue anywhere. One implementation
 // makes the decision once and makes the failure say what it was.
 //
-// The package deliberately imports nothing from syscall/js: guarding is
-// plain Go, so this stays portable and unit-testable under the native
-// toolchain, which is where its own correctness can actually be checked.
+// Do and Value import nothing from syscall/js: guarding is plain Go, so
+// they stay portable and unit-testable under the native toolchain, which
+// is where their own correctness can actually be checked. Get and Set
+// (prop_js.go, js/wasm only) cover what they cannot: a JS exception
+// raised while READING or WRITING a property never becomes a panic — it
+// kills the program — so such accesses must go through them.
 //
 // It guards a BLOCK rather than a single call, because that is the shape
 // the boundary actually has — building an Intl formatter is a dozen JS
