@@ -4,6 +4,8 @@ package wings
 
 import (
 	"syscall/js"
+
+	"github.com/luisfurquim/wings/internal/cssheet"
 )
 
 // ── Global skin registry (multi-skin composition) ───────────────────────────
@@ -19,8 +21,11 @@ import (
 // — apenas atmosfera). Two themes that both declare CategoryIdentity
 // will not coexist; ApplySkin returns *SkinConflictError* in that case.
 //
-// Each active skin owns its own `<style id="wings-skin-NAME"
-// data-wings-skin="NAME">` element in document.head. The DOM order
+// Each active skin owns its own constructed stylesheet, adopted by the
+// document (document.adoptedStyleSheets — a strict Content-Security-Policy
+// refuses a <style> made by script), or, where the browser cannot
+// construct sheets, its own `<style id="wings-skin-NAME"
+// data-wings-skin="NAME">` element in document.head. Either way the order
 // equals the activation order; later activations cascade over earlier
 // ones in case the same property is set in two skins (which the bitmask
 // gate already prevents — but the cascade still acts as a safety net).
@@ -251,12 +256,36 @@ func notifySkinChange() {
 
 // ── DOM helpers ─────────────────────────────────────────────────────────────
 
-// injectSkinCSS appends a <style> element scoped to name, holding css.
+// skinSheets holds the constructed sheet of each active skin.
+var skinSheets = map[string]js.Value{}
+
+// injectSkinCSS installs css as the stylesheet of skin name: a constructed
+// sheet adopted by the document, or a <style> in head where sheets cannot
+// be constructed. Re-applying a skin replaces its rules in place.
 // Returns false when document is not available (e.g. during unit tests).
 func injectSkinCSS(name, css string) bool {
 	doc := js.Global().Get("document")
 	if !doc.Truthy() {
 		return false
+	}
+	if cssheet.Supported() {
+		if s, ok := skinSheets[name]; ok {
+			if err := cssheet.Replace(s, css); err != nil {
+				G.Logf(1, "skin %q: %v\n", name, err)
+				return false
+			}
+			return true
+		}
+		s, err := cssheet.New(css)
+		if err == nil {
+			err = cssheet.Adopt(doc, s)
+		}
+		if err != nil {
+			G.Logf(1, "skin %q: %v\n", name, err)
+			return false
+		}
+		skinSheets[name] = s
+		return true
 	}
 	id := skinStylePrefix + name
 	style := doc.Call("getElementById", id)
@@ -270,10 +299,17 @@ func injectSkinCSS(name, css string) bool {
 	return true
 }
 
-// removeSkinStyle drops the <style id="wings-skin-NAME"> element.
+// removeSkinStyle drops the stylesheet of skin name.
 func removeSkinStyle(name string) {
 	doc := js.Global().Get("document")
 	if !doc.Truthy() {
+		return
+	}
+	if s, ok := skinSheets[name]; ok {
+		delete(skinSheets, name)
+		if err := cssheet.Drop(doc, s); err != nil {
+			G.Logf(1, "skin %q: %v\n", name, err)
+		}
 		return
 	}
 	style := doc.Call("getElementById", skinStylePrefix+name)

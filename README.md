@@ -32,6 +32,7 @@ authored in Go and running natively in the browser.
 | **Reactive** | Change a value with `Set()` and the DOM updates automatically — no virtual DOM diffing overhead. |
 | **Lightweight** | Direct DOM manipulation via targeted refs. No framework runtime to download beyond your WASM binary. |
 | **Encapsulated** | Each component lives inside a Shadow DOM with scoped CSS — no style leaks, no naming collisions. |
+| **Strict CSP ready** | Runs under `script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; require-trusted-types-for 'script'`: no inline scripts, no inline styles, no HTML strings outside one Trusted Types policy (`wings`). The [live demo](https://luisfurquim.github.io/wings/) is served that way — see [Content Security Policy](#content-security-policy). |
 | **Two-Way Binding** | The `&` prefix syncs `<input>`, `<select>`, `<textarea>`, and custom elements with your Go data map in both directions — with optional [typed parsing and validation](#typed-two-way-binding-fieldcodec--validator) in pure Go. |
 | **Hash Routing** | Built-in `{{#}}` binding and `wings.GoTo()` for SPA navigation without a router library. |
 | **Composable** | Nest components freely. Parent-to-child data flows via attributes; child-to-parent events flow via `@` triggers. |
@@ -255,7 +256,7 @@ go get github.com/luisfurquim/wings
 # 2. Copy the JS helpers from the wings module
 WPRANA=$(go list -m -f '{{.Dir}}' github.com/luisfurquim/wings)
 mkdir -p static
-cp "$WPRANA/prana_helper.js" static/
+cp "$WPRANA/prana_helper.js" "$WPRANA/wings_boot.js" static/
 # Go 1.24+: lib/wasm/   Go ≤1.23: misc/wasm/
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" static/ 2>/dev/null || \
 cp "$(go env GOROOT)/misc/wasm/wasm_exec.js" static/
@@ -269,13 +270,7 @@ Create `static/index.html`:
 <head>
    <script src="prana_helper.js"></script>
    <script src="wasm_exec.js"></script>
-   <script>
-      const go = new Go();
-      WebAssembly
-         .instantiateStreaming(fetch("wings.wasm"), go.importObject)
-         .then(r => go.run(r.instance))
-         .catch(console.error);
-   </script>
+   <script src="wings_boot.js" data-wasm="wings.wasm"></script>
 </head>
 <body>
    <hello-world></hello-world>
@@ -485,14 +480,10 @@ and both must come before the WASM binary:
    <!-- 2. Go WASM runtime -->
    <script src="wasm_exec.js"></script>
 
-   <!-- 3. Load and run the WASM binary -->
-   <script>
-      const go = new Go();
-      WebAssembly
-         .instantiateStreaming(fetch("wings.wasm"), go.importObject)
-         .then(result => go.run(result.instance))
-         .catch(err => console.error(err));
-   </script>
+   <!-- 3. Load and run the WASM binary (a file, not an inline script:
+        a Content-Security-Policy with script-src 'self' runs no inline
+        script; it also keeps the Go instance off window) -->
+   <script src="wings_boot.js" data-wasm="wings.wasm"></script>
 </head>
 <body>
    <my-widget title="Demo"></my-widget>
@@ -1440,9 +1431,12 @@ type Customizable interface {
 wings.Update(tagName string, cssContent string)
 ```
 
-Replaces the CSS of a registered custom element and updates the `<style>`
-tag in the Shadow DOM of every live instance. Called automatically by
-`ReplaceCSS`; can also be called directly for full CSS replacement.
+Replaces the CSS of a registered custom element in every live instance.
+A component's CSS is one constructed stylesheet shared by all its
+instances (`adoptedStyleSheets`), so this is a single rule swap; where the
+browser cannot construct sheets, each instance has a `<style>` and each one
+is updated. Called automatically by `ReplaceCSS`; can also be called
+directly for full CSS replacement.
 
 ## Skins — Theming with `--wings-*` Tokens
 
@@ -1466,9 +1460,12 @@ func main() {
 }
 ```
 
-Each active skin owns a `<style id="wings-skin-NAME" data-wings-skin="NAME">`
-in `document.head`; DOM order is activation order, so later skins cascade over
-earlier ones.
+Each active skin owns a constructed stylesheet adopted by the document
+(`document.adoptedStyleSheets`; where the browser cannot construct sheets,
+a `<style id="wings-skin-NAME" data-wings-skin="NAME">` in `document.head`).
+Either way the order is the activation order, so later skins cascade over
+earlier ones. Adopted sheets come after all of the page's own stylesheets in
+the cascade: on a tie, a skin wins over the page's CSS.
 
 ### Multi-skin composition
 
@@ -4570,30 +4567,68 @@ features (CSS injection, `Update()`, data binding) continue to work normally.
 `domCreateTemplate(html)` sets `template.innerHTML` internally.  The `html`
 argument **must** be a compile-time constant (typically a `//go:embed` string).
 Never pass runtime, user-supplied, or server-fetched content to this function —
-`innerHTML` is a DOM XSS sink.
+`innerHTML` is a DOM XSS sink. Under Trusted Types the string goes through the
+`wings` policy (`internal/trustedhtml`), whose only other door is `w-text`'s
+`DOMParser`, which parses foreign HTML into an inert document that its policy
+walker then filters. A test (`internal/jsguard/sweep_test.go`) fails on any
+other HTML sink in the code.
 
 ### WASM memory isolation
 
-`wasm_exec.js` by default stores the Go runtime object as `window.go`, which
-exposes the WASM linear memory buffer to any same-origin script.  The
-`index.html` templates in this repository wrap the instantiation in an
-async IIFE so `go` never reaches `window`:
-
-```js
-(async () => {
-    const go = new Go();
-    const r = await WebAssembly.instantiateStreaming(fetch("wings.wasm"), go.importObject);
-    go.run(r.instance);
-})().catch(console.error);
-```
-
-Copy this pattern in your own `index.html`.
+A Go instance on `window` (the usual `const go = new Go()` at the top of a
+page script) exposes the WASM linear memory buffer to any same-origin
+script. `wings_boot.js` keeps it inside a closure, so `go` never reaches
+`window` — load it instead of writing the bootstrap yourself.
 
 ### Script integrity (SRI)
 
-`build.sh` injects `integrity="sha384-..."` attributes on the `<script>` tags
-for `prana_helper.js` and `wasm_exec.js` after every build.  This prevents a
-compromised CDN or build pipeline from silently substituting modified helpers.
+`go run ./cmd/build` injects `integrity="sha384-..."` attributes on the
+`<script>` tags for `prana_helper.js`, `wasm_exec.js` and `wings_boot.js`
+after every build, and — where the boot script carries
+`data-wasm-integrity` — the hash of `wings.wasm`, which the boot script then
+passes to `fetch` (a binary that does not match is refused). This prevents a
+compromised CDN or build pipeline from silently substituting modified
+files. The wasm hash is opt-in: a dev loop that rebuilds the binary on every
+save would otherwise have to restamp the page each time.
+
+### Content Security Policy
+
+wings runs under a strict policy — the live demo is served with it:
+
+```
+Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval';
+  style-src 'self'; connect-src 'self'; img-src 'self' data: blob:;
+  base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none';
+  require-trusted-types-for 'script'; trusted-types wings
+```
+
+- `'wasm-unsafe-eval'` cannot be avoided: it is what lets a page compile
+  WebAssembly (it does not allow `eval`).
+- **Scripts:** no inline script anywhere — the bootstrap is the
+  `wings_boot.js` file.
+- **Styles:** a component's CSS, skins and `w-text`'s rules are constructed
+  stylesheets (`adoptedStyleSheets`), which `style-src` does not govern;
+  inline styles wings writes go through the CSSOM (`el.style`), which it
+  does not govern either. Where the browser cannot construct sheets (Safari
+  before 16.4), wings falls back to `<style>` — fine without the CSP.
+- **HTML:** one Trusted Types policy, named `wings`
+  (see [innerHTML invariant](#innerhtml-invariant)). If the page's policy
+  does not allow the name, the console says so:
+  ``the Content-Security-Policy must allow `trusted-types wings` ``.
+- **`w-text`**: its font store fetches from the font catalogs, so add them
+  to `connect-src` when you use it (`https://fonts.googleapis.com
+  https://fonts.gstatic.com`, or `https://fonts.bunny.net`). Pasting HTML
+  that carries inline handlers (`onerror=…`) produces a `script-src-attr`
+  report from the inert parse: nothing ran, the handler is dropped, and the
+  report shows the attempt.
+
+What the app must keep: no `style="…"` in its own templates (the browser
+refuses it when it parses the template — use a class, or `&style="{{…}}"`,
+which wings writes through the CSSOM), no `on…="…"` handlers (use `@event`
+or `dom.AddEvent`), no `<style>` or inline `<script>` in its `index.html`
+(link a `.css` file). With a `<meta http-equiv="Content-Security-Policy">`
+the policy works on static hosting too (except `frame-ancestors`, which
+only a header can set).
 
 ### Catalog signing (ed25519)
 

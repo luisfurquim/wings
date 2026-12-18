@@ -98,7 +98,7 @@ func (t *toolbar) render() {
 	// The inspector's listeners point at elements this rebuild is about to
 	// discard. The MODE flag survives (renderInspect re-arms it).
 	t.disarmInspect()
-	t.container.Set("innerHTML", "") // static container; safe empty string
+	t.container.Call("replaceChildren") // not innerHTML="": Trusted Types refuses even that
 	for _, plug := range t.profile.Toolbar {
 		for _, item := range plug.Items() {
 			t.renderItem(item)

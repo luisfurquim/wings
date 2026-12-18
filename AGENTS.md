@@ -79,7 +79,8 @@ prefer a single root element for predictable styling.
 - Build/dev container → README "Quick Start", "Dev Container"; skill `wings-build`.
 - Security when writing wings apps → app-flavored `sec-*` skills:
   `sec-wasm-go` (the js.Value boundary, panic = whole-app death, no secrets in
-  wasm), `sec-hostile-input` (validate your fetch/form/URL input),
+  wasm, keeping the app runnable under a strict CSP — README "Content
+  Security Policy"), `sec-hostile-input` (validate your fetch/form/URL input),
   `sec-fail-operational` (degrade, don't blank the page; bound every loop),
   `sec-supply-chain` (deps, SRI, catalog signing, `FROM wings`),
   `sec-minimal-trusted-code`, `sec-fuzzing`.

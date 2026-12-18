@@ -352,6 +352,11 @@ type modDef struct {
 	observed       []string // attributes observed by attributeChangedCallback
 	closed         bool     // true → shadow root mode:"closed"
 	formAssociated bool     // true → static formAssociated + attachInternals()
+	// sheet is the constructed stylesheet holding css, shared by every
+	// instance's shadow root (internal/cssheet); undefined until the first
+	// instance needs it, and always where the browser cannot construct
+	// sheets — instances then get a <style> of their own.
+	sheet js.Value
 }
 
 // ── Global registries ───────────────────────────────────────────────────────

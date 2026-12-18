@@ -30,6 +30,11 @@ const cssContent = `
   padding-bottom: 6px;
 }
 .widget-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+/* No style="" in templates: a strict Content-Security-Policy refuses it. */
+.widgets-tab .note { font-size: 0.8em; color: var(--wings-text-muted, #666); margin: 0; }
+.widgets-tab .sent { color: var(--wings-success, #2e7d32); margin: 4px 0 0; }
+.widgets-tab .locked { border: 1px solid var(--wings-border, #ccc); border-radius: 6px; }
+.widgets-tab .locked legend { font-size: 0.85em; }
 `
 
 type WidgetsTab struct{}

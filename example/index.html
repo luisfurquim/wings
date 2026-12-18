@@ -5,19 +5,14 @@
    <title>wings WASM example</title>
 
    <!-- 1. Helper JS: define window._pranaDef (deve vir antes do WASM) -->
-   <script src="prana_helper.js"></script>
+   <script src="prana_helper.js" integrity="sha384-kATie3EviJzFkF9IzwNjPhHTwEfn9m9clIU5br81uwqLh6ixbezz4vsZAKHrz2ts" crossorigin="anonymous"></script>
 
    <!-- 2. Runtime Go WASM (copie de $(go env GOROOT)/misc/wasm/wasm_exec.js) -->
-   <script src="wasm_exec.js"></script>
+   <script src="wasm_exec.js" integrity="sha384-PWCs+V4BDf9yY1yjkD/p+9xNEs4iEbuvq+HezAOJiY3XL5GI6VyJXMsvnjiwNbce" crossorigin="anonymous"></script>
 
-   <!-- 3. Carrega o binário WASM -->
-   <script>
-      const go = new Go();
-      WebAssembly
-         .instantiateStreaming(fetch("wings.wasm"), go.importObject)
-         .then(result => go.run(result.instance))
-         .catch(err => console.error("Erro ao carregar WASM:", err));
-   </script>
+   <!-- 3. Carrega o binário WASM (arquivo, não script inline: uma CSP
+        com script-src 'self' não executa script inline) -->
+   <script src="wings_boot.js" integrity="sha384-DA82d8a3d2fNPp7/0uZWcOm9H4NslBi1rJBGldqfnXXRN36icTd7BUEGkTZD5RfZ" crossorigin="anonymous" data-wasm="wings.wasm" data-wasm-integrity="sha384-8/Gfa+qRwyzxiJgLabfVmt6lB0CL/k4GwJiq/sOu4pZZr8vYP6lVOVOH5wE4QrNC"></script>
 </head>
 <body>
    <h1>wings Go/WASM</h1>

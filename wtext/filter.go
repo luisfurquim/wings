@@ -7,6 +7,8 @@ import (
 	"syscall/js"
 
 	"github.com/luisfurquim/wings/epubhtml"
+	"github.com/luisfurquim/wings/internal/jsguard"
+	"github.com/luisfurquim/wings/internal/trustedhtml"
 )
 
 // The filter is allowlist-by-copy: hostile HTML is parsed by the
@@ -25,9 +27,22 @@ import (
 // source had no wrapping block at all, as bare top-level nodes);
 // splitTopLevelBreaks (portable, fragment.go) turns any 2+ run into a
 // real block boundary afterward, at the one place both shapes converge.
+// parseInert parses html of unknown origin with DOMParser: a document that
+// runs no script and loads nothing, which the policy walker then filters.
+// Under Trusted Types the string goes through the "wings" policy's door
+// for exactly this (trustedhtml.Inert); a refusal comes back as an error.
+func parseInert(html string) (js.Value, error) {
+	return jsguard.Value("DOMParser.parseFromString", func() js.Value {
+		return js.Global().Get("DOMParser").New().
+			Call("parseFromString", trustedhtml.Inert(html), "text/html")
+	})
+}
+
 func (e *Editor) sanitizeHTML(html string) (Fragment, error) {
-	parsed := js.Global().Get("DOMParser").New().
-		Call("parseFromString", html, "text/html")
+	parsed, err := parseInert(html)
+	if err != nil {
+		return Fragment{}, err
+	}
 	body := parsed.Get("body")
 	if !body.Truthy() {
 		return Fragment{}, nil

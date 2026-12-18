@@ -22,6 +22,7 @@ const cssContent = `
 .tabs-demo .hint-code { font-family: monospace; background: var(--wings-surface, #eee); padding: 4px 8px; border-radius: 3px; display: inline-block; margin-top: 0; }
 .tabs-demo code { background: var(--wings-primary-pale, #eef); padding: 1px 4px; border-radius: var(--wings-radius-xs, 2px); }
 .tabs-demo nav { display: flex; flex-direction: column; gap: 2px; }
+.tabs-demo .wide { width: 100%; padding: 8px; }
 `
 
 type TabsDemo struct{}

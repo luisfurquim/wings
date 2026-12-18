@@ -79,6 +79,12 @@ this is what *you* still own.
   backend is an XSS hole. Put untrusted runtime data in via `textContent` or an
   attribute setter, or (better) through `obj.This`. Grep your code for
   `innerHTML` / `outerHTML` / `insertAdjacentHTML` before shipping.
+- **Keep the app runnable under a strict CSP** (wings itself is —
+  README, Content Security Policy): load `wings_boot.js` instead of an
+  inline bootstrap, no `style="…"` or `on…="…"` in templates (a class or
+  `&style="{{…}}"`; `@event` or `dom.AddEvent`), no `<style>` in
+  `index.html`, and empty an element with `replaceChildren()`, not
+  `innerHTML = ""` (Trusted Types refuses even that).
 - `js.FuncOf` callbacks pin JS objects and keep the DOM alive. WINGS frees these
   for you on disconnect — its own (two-way `&attr` bindings, the render
   goroutine) *and* the listeners you register with `dom.AddEvent` and the

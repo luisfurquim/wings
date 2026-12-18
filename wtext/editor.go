@@ -9,6 +9,7 @@ import (
 	"syscall/js"
 
 	"github.com/luisfurquim/wings/epubhtml"
+	"github.com/luisfurquim/wings/internal/cssheet"
 	"github.com/luisfurquim/wings/internal/jsguard"
 )
 
@@ -33,10 +34,16 @@ type Editor struct {
 	handles    map[int]js.Value
 	nextHandle int
 
-	// classes holds DefineClass registrations (name → sanitized CSS);
-	// styleEl is the <style> the rules are rendered into.
+	// classes holds DefineClass registrations (name → sanitized CSS).
 	classes map[string]string
-	styleEl js.Value
+	// sheet is the constructed stylesheet the rules are rendered into,
+	// adopted by sheetRoot (the editor's document or shadow root); where
+	// sheets cannot be constructed, or the root is not in one yet, styleEl
+	// is a <style> beside the root instead. A strict Content-Security-
+	// Policy refuses a <style> made by script; it allows the sheet.
+	sheet     js.Value
+	sheetRoot js.Value
+	styleEl   js.Value
 
 	// docRules holds the rules a loaded document carried that are not
 	// plain named styles — a book's "p.haikai" or ".chtitle *". Their
@@ -135,8 +142,7 @@ func New(root js.Value, p Profile) (*Editor, error) {
 			func(op jsOp) int { return op.bytes() }),
 	}
 	e.configDefaults = configDefaults(p)
-	e.styleEl = e.doc.Call("createElement", "style")
-	root.Get("parentNode").Call("insertBefore", e.styleEl, root)
+	e.mountSheet()
 	root.Call("setAttribute", "contenteditable", "true")
 	e.clearContent()
 	e.wire()
@@ -152,6 +158,12 @@ func (e *Editor) Detach() {
 		e.observer.Call("disconnect")
 		e.observerFn.Release()
 		e.observer = js.Undefined()
+	}
+	if e.sheet.Truthy() {
+		if err := cssheet.Drop(e.sheetRoot, e.sheet); err != nil {
+			G.Logf(1, "wtext: %v\n", err)
+		}
+		e.sheet, e.sheetRoot = js.Undefined(), js.Undefined()
 	}
 	if e.styleEl.Truthy() {
 		e.styleEl.Call("remove")
@@ -587,8 +599,10 @@ func (e *Editor) usedClassRules() (rules string, styles []string) {
 // the body's class attributes survive the registry filter. The undo
 // stack is cleared: history cannot reach across content loads.
 func (e *Editor) SetContent(html string) error {
-	parsed := js.Global().Get("DOMParser").New().
-		Call("parseFromString", html, "text/html")
+	parsed, err := parseInert(html)
+	if err != nil {
+		return err
+	}
 	e.config = map[string]string{} // a content load replaces the document's properties too
 	e.styleList = ""
 	clearDocumentFontMarks()    // and the provenance marks of the document leaving
@@ -969,7 +983,42 @@ func (e *Editor) renderClasses() {
 			sb.WriteString(" }\n")
 		}
 	}
-	e.styleEl.Set("textContent", sb.String())
+	e.setRules(sb.String())
+}
+
+// mountSheet prepares where the editor's rules go: a constructed sheet
+// adopted by the root's document or shadow root, after the sheets already
+// there (the component's own), or a <style> beside the root.
+func (e *Editor) mountSheet() {
+	if cssheet.Supported() {
+		host, err := jsguard.Value("getRootNode", func() js.Value { return e.root.Call("getRootNode") })
+		if err == nil {
+			s, err := cssheet.New("")
+			if err == nil {
+				err = cssheet.Adopt(host, s)
+			}
+			if err == nil {
+				e.sheet, e.sheetRoot = s, host
+				return
+			}
+			G.Logf(1, "wtext: the editor's rules go in a <style> (refused under a strict CSP): %v\n", err)
+		}
+	}
+	e.styleEl = e.doc.Call("createElement", "style")
+	e.root.Get("parentNode").Call("insertBefore", e.styleEl, e.root)
+}
+
+// setRules replaces the editor's rules.
+func (e *Editor) setRules(css string) {
+	if e.sheet.Truthy() {
+		if err := cssheet.Replace(e.sheet, css); err != nil {
+			G.Logf(1, "wtext: %v\n", err)
+		}
+		return
+	}
+	if e.styleEl.Truthy() {
+		e.styleEl.Set("textContent", css)
+	}
 }
 
 // Compile-time check: the js Editor implements the portable plugin API.

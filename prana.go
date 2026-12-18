@@ -10,6 +10,7 @@ import (
 
 	"github.com/luisfurquim/wings/dom"
 	"github.com/luisfurquim/wings/expr"
+	"github.com/luisfurquim/wings/internal/cssheet"
 )
 
 // ── Module registration ─────────────────────────────────────────────────────
@@ -300,8 +301,7 @@ func elementConstructor(self js.Value, tagName string, def *modDef) {
 
 	// Injects CSS
 	if def.css != "" {
-		cssNode := domCreateStyleNode(def.css)
-		shadowRoot.Call("appendChild", cssNode)
+		applyModCSS(shadowRoot, tagName, def)
 	}
 
 	// Container span in the shadow root
@@ -753,7 +753,16 @@ func Update(tagName string, cssContent string) {
 	}
 	def.css = cssContent
 
-	// Updates the <style> of all live instances
+	// One shared sheet: replacing its rules restyles every instance.
+	if def.sheet.Truthy() {
+		if err := cssheet.Replace(def.sheet, cssContent); err != nil {
+			G.Logf(1, "Update: %q: %v\n", tagName, err)
+		}
+		return
+	}
+
+	// Updates the <style> of all live instances (or, where sheets can be
+	// constructed, adopts a first sheet into instances that had no CSS)
 	for _, self := range instanceRegistry[tagName] {
 		// For closed shadow roots element.shadowRoot returns null; use the
 		// reference stored at construction time instead.
@@ -764,6 +773,10 @@ func Update(tagName string, cssContent string) {
 			shadowRoot = self.Get("shadowRoot")
 		}
 		if shadowRoot.IsNull() || shadowRoot.IsUndefined() {
+			continue
+		}
+		if cssheet.Supported() {
+			applyModCSS(shadowRoot, tagName, def)
 			continue
 		}
 		styleNode := shadowRoot.Call("querySelector", "style")

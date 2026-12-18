@@ -63,7 +63,7 @@
         <circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
       </svg>
     </w-input>
-    <p style="font-size:0.8em;color:var(--wings-text-muted,#666);margin:0">133</p>
+    <p class="note">133</p>
   </section>
 
   <section>
@@ -89,7 +89,7 @@
 
   <section>
     <h3>157</h3>
-    <p style="font-size:0.8em;color:var(--wings-text-muted,#666);margin:0">158<code>159</code>160<code>161</code>162</p>
+    <p class="note">158<code>159</code>160<code>161</code>162</p>
     <form id="validation-form">
       <w-input name="email" label="163" type="email" required="true" &value="{{demo_email}}">
         <span slot="errors" id="email-bad">164</span>
@@ -100,15 +100,15 @@
       </w-input>
       <w-button variant="primary" id="validation-submit">168</w-button>
       <w-button variant="ghost" type="reset">169</w-button>
-      <p ?form_sent="" style="color:var(--wings-success,#2e7d32);margin:4px 0 0">170</p>
+      <p ?form_sent="" class="sent">170</p>
     </form>
   </section>
 
   <section>
     <h3>171</h3>
-    <p style="font-size:0.8em;color:var(--wings-text-muted,#666);margin:0">172<code>173</code>174</p>
-    <fieldset disabled="" style="border:1px solid var(--wings-border,#ccc);border-radius:6px">
-      <legend style="font-size:0.85em">175</legend>
+    <p class="note">172<code>173</code>174</p>
+    <fieldset disabled="" class="locked">
+      <legend>175</legend>
       <w-input label="176" placeholder="177"></w-input>
     </fieldset>
   </section>
@@ -116,7 +116,7 @@
   <!-- ── w-text ──────────────────────────────────────────────────────────── -->
   <section>
     <h3>178</h3>
-    <p style="font-size:0.8em;color:var(--wings-text-muted,#666);margin:0">179<code>180</code>181<code>182</code>183</p>
+    <p class="note">179<code>180</code>181<code>182</code>183</p>
     <w-text label="184" profile="full" inspect="" maximizable="" placeholder="185" helper="186" &value="{{demo_bio}}">
       <span slot="labels" id="wtext-bold">187</span>
       <span slot="labels" id="wtext-italic">188</span>

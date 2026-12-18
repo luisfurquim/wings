@@ -1,0 +1,8 @@
+/* wlate page styles (a file, not <style>: a CSP with style-src 'self' refuses inline CSS) */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+   height: 100%;
+   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+   background: #F7F5F3;
+   color: #1a1a2e;
+}

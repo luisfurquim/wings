@@ -49,7 +49,7 @@ func main() { wings.Main() }
 Copy both into your web root next to the wasm:
 ```bash
 W=$(go list -m -f '{{.Dir}}' github.com/luisfurquim/wings)
-cp "$W/prana_helper.js" static/
+cp "$W/prana_helper.js" "$W/wings_boot.js" static/
 # Go 1.24+: lib/wasm/ ; older: misc/wasm/
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" static/ 2>/dev/null \
   || cp "$(go env GOROOT)/misc/wasm/wasm_exec.js" static/
@@ -62,11 +62,9 @@ cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" static/ 2>/dev/null \
 <head>
   <script src="prana_helper.js"></script>
   <script src="wasm_exec.js"></script>
-  <script>
-    const go = new Go();
-    WebAssembly.instantiateStreaming(fetch("wings.wasm"), go.importObject)
-      .then(r => go.run(r.instance)).catch(console.error);
-  </script>
+  <!-- a file, not an inline script: a strict CSP runs no inline script,
+       and it keeps the Go instance (and the wasm memory) off window -->
+  <script src="wings_boot.js" data-wasm="wings.wasm"></script>
 </head>
 <body>
   <hello-world></hello-world>   <!-- your custom element tag -->

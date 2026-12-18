@@ -98,6 +98,19 @@ headless sweeps — a probe aimed at the bug in hand is fine).
 
 ## Widgets, CSS, shadow DOM
 
+- **There is no `<style>` in a shadow root any more** (where the browser
+  constructs sheets): a component's CSS is ONE `CSSStyleSheet` per
+  definition, shared by all instances via `adoptedStyleSheets`
+  (`modDef.sheet`, `internal/cssheet`); skins sit in
+  `document.adoptedStyleSheets`; `w-text`'s rules in its own sheet after the
+  component's. Code that queried `shadowRoot.querySelector("style")` finds
+  nothing. The Node shim has no constructable sheets, so the wasm tests run
+  the `<style>` fallback — the sheet path is proven by the live demo, which
+  runs under a strict CSP (`<meta>` in `docs/index.html`).
+- **`style="…"` in a template is refused by a strict CSP at parse time.**
+  Use a class, or `&style="…{{x}}…"`: the `&` form is not an attribute
+  named style when parsed, and the binding writes it through the CSSOM.
+
 - **`w-dialog` under an ancestor with `filter`/`backdrop-filter`/
   `transform`/`contain`** (skins add `backdrop-filter`, and `blur(0)` still
   counts) is positioned against that ancestor, not the viewport — it

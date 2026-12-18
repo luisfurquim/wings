@@ -95,6 +95,23 @@ func (e *Editor) InitData() map[string]any {
 func (e *Editor) Render(obj *wings.PranaObj) {
 	e.obj = obj
 
+	// A badge whose image fails to load shows nothing, not the broken-image
+	// icon. Was onerror="this.src=''" in the template: an inline handler,
+	// which a Content-Security-Policy without 'unsafe-inline' refuses.
+	// "error" does not bubble, so one listener in the capture phase covers
+	// every badge, including those a later render creates. It lives as
+	// long as the editor (the wlate shell keeps both for the whole session).
+	obj.Dom.Call("addEventListener", "error", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if len(args) > 0 {
+			if t := args[0].Get("target"); t.Get("tagName").String() == "IMG" && t.Get("classList").Call("contains", "wl-cell-badge").Bool() {
+				if t.Call("getAttribute", "src").String() != "" { // an empty src errors too: no loop
+					t.Set("src", "")
+				}
+			}
+		}
+		return nil
+	}), true)
+
 	if inds := dom.Query(obj.Dom, "#wl-revised-toggle-inflection"); len(inds) > 0 {
 		dom.AddEvent(inds[0], "click", func(_ js.Value, _ []js.Value) any {
 			obj.Trigger("revised")

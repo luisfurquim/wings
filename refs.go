@@ -194,9 +194,14 @@ func refExtractBinding(model js.Value, tree *DOMRefNode, name, value string) boo
 	if strings.HasPrefix(name, "&") {
 		attName = name[1:]
 		forceSync = true
-		// Rename the attribute: remove & and set it back without it
+		// Rename the attribute: remove & and set it back without it —
+		// except style: its template text is not CSS yet, and a strict CSP
+		// refuses setAttribute("style"); the binding writes it through the
+		// CSSOM on the first sync.
 		model.Call("removeAttribute", name)
-		model.Call("setAttribute", attName, value)
+		if attName != "style" {
+			model.Call("setAttribute", attName, value)
+		}
 	} else {
 		attName = name
 		forceSync = false
@@ -204,6 +209,9 @@ func refExtractBinding(model js.Value, tree *DOMRefNode, name, value string) boo
 
 	// Get the attribute value (may have changed after renaming)
 	curVal := attrVal(model, attName)
+	if forceSync && attName == "style" {
+		curVal = value
+	}
 
 	segs, err := expr.ParseText(curVal)
 	if err != nil {

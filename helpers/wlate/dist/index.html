@@ -6,22 +6,8 @@
    <title>wlate — Translation Editor</title>
    <script src="prana_helper.js" integrity="sha384-kATie3EviJzFkF9IzwNjPhHTwEfn9m9clIU5br81uwqLh6ixbezz4vsZAKHrz2ts" crossorigin="anonymous"></script>
    <script src="wasm_exec.js" integrity="sha384-PWCs+V4BDf9yY1yjkD/p+9xNEs4iEbuvq+HezAOJiY3XL5GI6VyJXMsvnjiwNbce" crossorigin="anonymous"></script>
-   <script>
-      const go = new Go();
-      WebAssembly
-         .instantiateStreaming(fetch("wings.wasm"), go.importObject)
-         .then(r => go.run(r.instance))
-         .catch(console.error);
-   </script>
-   <style>
-      * { margin: 0; padding: 0; box-sizing: border-box; }
-      html, body {
-         height: 100%;
-         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-         background: #F7F5F3;
-         color: #1a1a2e;
-      }
-   </style>
+   <script src="wings_boot.js" integrity="sha384-DA82d8a3d2fNPp7/0uZWcOm9H4NslBi1rJBGldqfnXXRN36icTd7BUEGkTZD5RfZ" crossorigin="anonymous" data-wasm="wings.wasm" data-wasm-integrity="sha384-gs+PU7TB3dBcd9h6vba9V7uWDeScDR2lYvlKf6QdD9CLPgQ/qYjQfwHK3925Yclr"></script>
+   <link rel="stylesheet" href="wlate.css" />
 </head>
 <body>
    <wp-wlate></wp-wlate>

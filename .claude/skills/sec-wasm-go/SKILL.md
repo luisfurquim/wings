@@ -65,6 +65,15 @@ another origin, and `innerHTML` and its kin throw under Trusted Types.
   are build-time artifacts; runtime data goes in via `textContent`/attribute
   setters. Any new widget rendering path must preserve this — grep for
   `innerHTML` before closing work.
+- **Strict CSP is a contract** (the live demo runs under it): no HTML
+  string except through `internal/trustedhtml` (`Template` for build-time
+  templates, `Inert` for DOMParser — nothing else), no `<style>` made by
+  script (constructed sheets via `internal/cssheet`; the `<style>` paths are
+  fallbacks for browsers without them), no `setAttribute("style"|"on…")`
+  (CSSOM: `setStyleAttr`, `el.style`; `addEventListener`), no
+  `innerHTML = ""` (`replaceChildren()`), no inline script in any
+  `index.html` (`wings_boot.js`). `internal/jsguard/sweep_test.go` fails on
+  each of these; extend its table rather than its allowlists.
 - `js.Value` references pin JS objects; long-lived registries of callbacks
   (`js.FuncOf`) leak and keep DOM alive — release them on component teardown.
 - Origin checks on any postMessage/external-event listener.

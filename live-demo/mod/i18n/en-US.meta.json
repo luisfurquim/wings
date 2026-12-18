@@ -532,8 +532,8 @@
     "ctxdetail": "w-input[placeholder]@tabs/widgets/widgetstab.html:67:47"
   },
   {
-    "context": "tabs/widgets/widgetstab.html:73:76",
-    "ctxdetail": "p@tabs/widgets/widgetstab.html:73:76"
+    "context": "tabs/widgets/widgetstab.html:73:21",
+    "ctxdetail": "p@tabs/widgets/widgetstab.html:73:21"
   },
   {
     "context": "tabs/widgets/widgetstab.html:80:9",
@@ -632,8 +632,8 @@
     "ctxdetail": "h3@tabs/widgets/widgetstab.html:106:9"
   },
   {
-    "context": "tabs/widgets/widgetstab.html:107:76",
-    "ctxdetail": "p@tabs/widgets/widgetstab.html:107:76"
+    "context": "tabs/widgets/widgetstab.html:107:21",
+    "ctxdetail": "p@tabs/widgets/widgetstab.html:107:21"
   },
   {
     "context": "tabs/widgets/widgetstab.html:114:72",
@@ -680,16 +680,16 @@
     "ctxdetail": "w-button@tabs/widgets/widgetstab.html:122:46"
   },
   {
-    "context": "tabs/widgets/widgetstab.html:123:79",
-    "ctxdetail": "p@tabs/widgets/widgetstab.html:123:79"
+    "context": "tabs/widgets/widgetstab.html:123:34",
+    "ctxdetail": "p@tabs/widgets/widgetstab.html:123:34"
   },
   {
     "context": "tabs/widgets/widgetstab.html:128:9",
     "ctxdetail": "h3@tabs/widgets/widgetstab.html:128:9"
   },
   {
-    "context": "tabs/widgets/widgetstab.html:129:76",
-    "ctxdetail": "p@tabs/widgets/widgetstab.html:129:76"
+    "context": "tabs/widgets/widgetstab.html:129:21",
+    "ctxdetail": "p@tabs/widgets/widgetstab.html:129:21"
   },
   {
     "context": "tabs/widgets/widgetstab.html:0:0",
@@ -700,8 +700,8 @@
     "ctxdetail": "p@tabs/widgets/widgetstab.html:130:48"
   },
   {
-    "context": "tabs/widgets/widgetstab.html:134:40",
-    "ctxdetail": "legend@tabs/widgets/widgetstab.html:134:40"
+    "context": "tabs/widgets/widgetstab.html:134:15",
+    "ctxdetail": "legend@tabs/widgets/widgetstab.html:134:15"
   },
   {
     "context": "tabs/widgets/widgetstab.html:135:23",
@@ -716,8 +716,8 @@
     "ctxdetail": "h3@tabs/widgets/widgetstab.html:141:9"
   },
   {
-    "context": "tabs/widgets/widgetstab.html:142:76",
-    "ctxdetail": "p@tabs/widgets/widgetstab.html:142:76"
+    "context": "tabs/widgets/widgetstab.html:142:21",
+    "ctxdetail": "p@tabs/widgets/widgetstab.html:142:21"
   },
   {
     "context": "tabs/widgets/widgetstab.html:143:23",

@@ -2,18 +2,14 @@
 <html lang="pt-BR">
 <head>
    <meta charset="utf-8" />
+   <!-- The live demo runs under the strict policy the README recommends, so
+        anything in wings that a CSP refuses breaks it in plain sight.
+        connect-src: the font catalogs w-text's store fetches from. -->
+   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com https://fonts.bunny.net; img-src 'self' data: blob:; base-uri 'none'; form-action 'self'; object-src 'none'; require-trusted-types-for 'script'; trusted-types wings" />
    <title>wings live demo</title>
    <script src="prana_helper.js" integrity="sha384-kATie3EviJzFkF9IzwNjPhHTwEfn9m9clIU5br81uwqLh6ixbezz4vsZAKHrz2ts" crossorigin="anonymous"></script>
    <script src="wasm_exec.js" integrity="sha384-PWCs+V4BDf9yY1yjkD/p+9xNEs4iEbuvq+HezAOJiY3XL5GI6VyJXMsvnjiwNbce" crossorigin="anonymous"></script>
-   <script>
-      // IIFE keeps `go` off window — prevents same-origin scripts from reading
-      // WASM linear memory via go.mem.buffer. See README.md §Security.
-      (async () => {
-         const go = new Go();
-         const r = await WebAssembly.instantiateStreaming(fetch("wings.wasm"), go.importObject);
-         go.run(r.instance);
-      })().catch(console.error);
-   </script>
+   <script src="wings_boot.js" integrity="sha384-DA82d8a3d2fNPp7/0uZWcOm9H4NslBi1rJBGldqfnXXRN36icTd7BUEGkTZD5RfZ" crossorigin="anonymous" data-wasm="wings.wasm" data-wasm-integrity="sha384-G8daE2k1PI9PJzLUD1e1U8c7yDSZ0SuOkyIbDd6uJYoiAXcvzcFNofzqovM4TyDO"></script>
 </head>
 <body>
    <app-shell></app-shell>

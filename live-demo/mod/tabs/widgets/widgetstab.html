@@ -70,7 +70,7 @@
         <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
       </svg>
     </w-input>
-    <p style="font-size:0.8em;color:var(--wings-text-muted,#666);margin:0">
+    <p class="note">
       A forma dos campos (outlined · filled · underlined) é controlada pelo
       skin Material ativo no seletor de skins acima.
     </p>
@@ -104,7 +104,7 @@
 
   <section>
     <h3>w-input — validação tipada (em Go)</h3>
-    <p style="font-size:0.8em;color:var(--wings-text-muted,#666);margin:0">
+    <p class="note">
       Os campos estão ligados a tipos Go com <code>&amp;value</code>; ao sair do campo,
       o Go valida e a mensagem (vinda do HTML, traduzível) aparece no balão nativo.
       O formulário é um <code>&lt;form&gt;</code> nativo: enquanto houver campo
@@ -120,18 +120,18 @@
       </w-input>
       <w-button variant="primary" id="validation-submit">Enviar</w-button>
       <w-button variant="ghost" type="reset">Limpar</w-button>
-      <p ?form_sent style="color:var(--wings-success,#2e7d32);margin:4px 0 0">Formulário válido — enviado!</p>
+      <p ?form_sent class="sent">Formulário válido — enviado!</p>
     </form>
   </section>
 
   <section>
     <h3>w-input — dentro de fieldset desabilitado</h3>
-    <p style="font-size:0.8em;color:var(--wings-text-muted,#666);margin:0">
+    <p class="note">
       Um <code>&lt;fieldset disabled&gt;</code> ancestral desabilita o campo sem
       tocar no atributo — o w-input reflete pelo callback form-associated.
     </p>
-    <fieldset disabled style="border:1px solid var(--wings-border,#ccc);border-radius:6px">
-      <legend style="font-size:0.85em">Seção bloqueada</legend>
+    <fieldset disabled class="locked">
+      <legend>Seção bloqueada</legend>
       <w-input label="Campo em fieldset" placeholder="não editável"></w-input>
     </fieldset>
   </section>
@@ -139,7 +139,7 @@
   <!-- ── w-text ──────────────────────────────────────────────────────────── -->
   <section>
     <h3>w-text — editor de texto rico</h3>
-    <p style="font-size:0.8em;color:var(--wings-text-muted,#666);margin:0">
+    <p class="note">
       Um editor <code>contenteditable</code> com barra de ferramentas. Todo
       conteúdo digitado, colado ou carregado passa por um filtro de segurança:
       scripts, manipuladores de eventos e links <code>javascript:</code> não

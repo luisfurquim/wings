@@ -10,7 +10,41 @@ per-commit record see the git log and tags.
 
 ## [Unreleased]
 
+### Changed
+- **wings runs under a strict Content-Security-Policy**
+  (`script-src 'self' 'wasm-unsafe-eval'; style-src 'self';
+  require-trusted-types-for 'script'; trusted-types wings`). Under it the
+  live demo used to stay blank — the inline bootstrap never ran — and with
+  that fixed every component came up unstyled and the first template threw.
+  Now:
+  - a component's CSS is one constructed stylesheet shared by all its
+    instances (`adoptedStyleSheets`), and so are the skins (on the
+    document) and `w-text`'s rules — no `<style>` in shadow roots any more.
+    Where the browser cannot construct sheets, the old `<style>` remains;
+  - inline styles go through the CSSOM (`el.style`): the span wrappers,
+    `style` bindings, `w-dialog`'s button order (`&style`);
+  - HTML strings go through one Trusted Types policy, `wings`, created in
+    Go and never exposed: build-time templates and `w-text`'s inert
+    `DOMParser`; the editor's toolbar and menu empty with
+    `replaceChildren()`; the translation-check screen is built node by node;
+  - the bootstrap is a file, **`wings_boot.js`** (copied by the build next
+    to `prana_helper.js`), which keeps the Go instance off `window` and can
+    check the binary's integrity (`data-wasm-integrity`, stamped by the
+    build);
+  - wlate: badge `onerror` handlers and its page `<style>` are gone.
+  The live demo is now served under that policy (`<meta>` in
+  `docs/index.html`), and a test fails on any HTML sink, `<style>` or
+  inline style/handler outside the sanctioned paths.
+  **Compatibility:** an app's `index.html` should load `wings_boot.js`
+  instead of its inline bootstrap (the old one still works without a CSP);
+  code that looked for a `<style>` inside a wings shadow root finds none;
+  skins, as adopted sheets, now come after all of the page's stylesheets in
+  the cascade.
+
 ### Fixed
+- **`wi18n`'s translation-check screen could not appear before the body
+  existed**: the code replaced `insertAdjacentHTML` with a string instead
+  of calling it.
 - **Reading a property whose getter throws no longer ends the wasm
   program.** `js.Value.Get`/`Set` do not catch JS exceptions (only `Call`
   does), so no `recover` could stop them. Four sites could die this way:
@@ -28,6 +62,7 @@ per-commit record see the git log and tags.
 
 ### Added
 - **`localstorage.ErrUnavailable`** and **`location.ErrCrossOrigin`**.
+- **`wings_boot.js`** — the bootstrap as a file (see Changed).
 - **A document's fonts can follow the user to another machine
   (`wtext.SetFontSync`).** The fonts a document brought as bytes live in
   the browser's private store; with an app-supplied transport

@@ -5,6 +5,10 @@ package wings
 import (
 	"strings"
 	"syscall/js"
+
+	"github.com/luisfurquim/wings/internal/cssheet"
+	"github.com/luisfurquim/wings/internal/jsguard"
+	"github.com/luisfurquim/wings/internal/trustedhtml"
 )
 
 // ── JS nodeType constants ───────────────────────────────────────────────────
@@ -32,8 +36,43 @@ func domCreateComment(text string) js.Value {
 
 func domCreateSpan() js.Value {
 	span := domCreateElement("SPAN")
-	span.Call("setAttribute", "style", "margin: 0px; padding: 0px;")
+	setStyleAttr(span, "margin: 0px; padding: 0px;")
 	return span
+}
+
+// setStyleAttr gives el the inline style css through the CSSOM
+// (el.style.cssText). A strict Content-Security-Policy (style-src without
+// 'unsafe-inline') refuses setAttribute("style", …) — the attribute is
+// written, the declarations never apply — but not the CSSOM, which ends
+// in the same attribute. Elements without a .style fall back.
+func setStyleAttr(el js.Value, css string) {
+	if st := el.Get("style"); st.Type() == js.TypeObject {
+		st.Set("cssText", css)
+		return
+	}
+	el.Call("setAttribute", "style", css)
+}
+
+// applyModCSS gives a component's shadow root its CSS: the definition's
+// shared constructed sheet (created by the first instance), which a strict
+// Content-Security-Policy allows, or a <style> of its own where the
+// browser cannot construct sheets.
+func applyModCSS(shadowRoot js.Value, tagName string, def *modDef) {
+	if cssheet.Supported() {
+		if !def.sheet.Truthy() {
+			s, err := cssheet.New(def.css)
+			if err != nil {
+				G.Logf(1, "%s: stylesheet not built: %v\n", tagName, err)
+				return
+			}
+			def.sheet = s
+		}
+		if err := cssheet.Adopt(shadowRoot, def.sheet); err != nil {
+			G.Logf(1, "%s: stylesheet not adopted: %v\n", tagName, err)
+		}
+		return
+	}
+	shadowRoot.Call("appendChild", domCreateStyleNode(def.css))
 }
 
 func domCreateStyleNode(css string) js.Value {
@@ -51,9 +90,23 @@ func domCreateTemplate(html string) js.Value {
 	tmpl := domCreateElement("template")
 	// SECURITY: html MUST be a compile-time constant (//go:embed). Never pass
 	// runtime, user-derived, or server-fetched strings here — innerHTML is a
-	// DOM XSS sink. See the security notes in README.md.
-	tmpl.Set("innerHTML", html)
+	// DOM XSS sink. See the security notes in README.md. Under Trusted Types
+	// it goes through the "wings" policy (trustedhtml.Template), and the
+	// assignment through jsguard.Set: a setter that throws (the policy was
+	// refused) would otherwise end the program instead of being logged.
+	if err := jsguard.Set("template.innerHTML", tmpl, "innerHTML", trustedhtml.Template(html)); err != nil {
+		G.Logf(0, "wings: a component template was refused (%v); %s\n", err, trustedTypesHint())
+	}
 	return tmpl
+}
+
+// trustedTypesHint names what the page's CSP must allow, when the policy
+// is what failed.
+func trustedTypesHint() string {
+	if err := trustedhtml.Err(); err != nil {
+		return "the Content-Security-Policy must allow `trusted-types " + trustedhtml.PolicyName + "` (" + err.Error() + ")"
+	}
+	return "see the Content Security Policy section of the README"
 }
 
 // ── DOM navigation ──────────────────────────────────────────────────────────

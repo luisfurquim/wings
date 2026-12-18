@@ -24,7 +24,7 @@ func (t *toolbar) renderMenu() {
 	if !t.menu.Truthy() {
 		return
 	}
-	t.menu.Set("innerHTML", "") // static container; safe empty string
+	t.menu.Call("replaceChildren") // not innerHTML="": Trusted Types refuses even that
 	var groups []string
 	items := map[string][]wtext.MenuItem{}
 	add := func(group string, item wtext.MenuItem) {

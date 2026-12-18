@@ -41,3 +41,27 @@ func injectSRI(htmlPath, fileForHash, name string) error {
 	out := re.ReplaceAllFunc(html, func([]byte) []byte { return repl })
 	return os.WriteFile(htmlPath, out, 0o644)
 }
+
+// wasmIntegrityRE matches the data-wasm-integrity attribute of the boot
+// script (wings_boot.js), whose value it replaces.
+var wasmIntegrityRE = regexp.MustCompile(`data-wasm-integrity="[^"]*"`)
+
+// injectWasmSRI rewrites data-wasm-integrity in htmlPath with the hash of
+// wasmPath. An index without the attribute is left alone: the wasm SRI is
+// opt-in, because a dev loop that rebuilds the binary on every save and
+// does not restamp the page would otherwise refuse to start it.
+func injectWasmSRI(htmlPath, wasmPath string) error {
+	html, err := os.ReadFile(htmlPath)
+	if err != nil {
+		return err
+	}
+	if !wasmIntegrityRE.Match(html) {
+		return nil
+	}
+	hash, err := sriHash(wasmPath)
+	if err != nil {
+		return err
+	}
+	out := wasmIntegrityRE.ReplaceAll(html, []byte(`data-wasm-integrity="`+hash+`"`))
+	return os.WriteFile(htmlPath, out, 0o644)
+}

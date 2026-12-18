@@ -55,7 +55,10 @@ func buildExample(root string) error {
 	if err := copyHelpers(root, dir); err != nil {
 		return err
 	}
-	return run(dir, []string{"GOOS=js", "GOARCH=wasm"}, "go", "build", "-o", "wings.wasm", ".")
+	if err := run(dir, []string{"GOOS=js", "GOARCH=wasm"}, "go", "build", "-o", "wings.wasm", "."); err != nil {
+		return err
+	}
+	return injectDocsSRI(dir)
 }
 
 // buildLiveDemo regenerates the live-demo straight into the published root
@@ -129,26 +132,32 @@ func buildWlate(root string) error {
 	return injectDocsSRI(dist)
 }
 
-// copyHelpers copies prana_helper.js (from the wings root) and wasm_exec.js
-// (from GOROOT) into the output directory.
+// copyHelpers copies prana_helper.js and wings_boot.js (from the wings
+// root) and wasm_exec.js (from GOROOT) into the output directory.
 func copyHelpers(root, out string) error {
 	wasmExec, err := wasmExecPath()
 	if err != nil {
 		return err
 	}
-	if err := copyFile(filepath.Join(out, "prana_helper.js"), filepath.Join(root, "prana_helper.js")); err != nil {
-		return err
+	for _, name := range []string{"prana_helper.js", "wings_boot.js"} {
+		if err := copyFile(filepath.Join(out, name), filepath.Join(root, name)); err != nil {
+			return err
+		}
 	}
 	return copyFile(filepath.Join(out, "wasm_exec.js"), wasmExec)
 }
 
-// injectDocsSRI refreshes the SRI hashes for both JS helpers in <out>/index.html.
+// injectDocsSRI refreshes the SRI hashes of the JS helpers in
+// <out>/index.html, and of wings.wasm where the boot script declares
+// data-wasm-integrity.
 func injectDocsSRI(out string) error {
 	index := filepath.Join(out, "index.html")
-	if err := injectSRI(index, filepath.Join(out, "prana_helper.js"), "prana_helper.js"); err != nil {
-		return err
+	for _, name := range []string{"prana_helper.js", "wasm_exec.js", "wings_boot.js"} {
+		if err := injectSRI(index, filepath.Join(out, name), name); err != nil {
+			return err
+		}
 	}
-	return injectSRI(index, filepath.Join(out, "wasm_exec.js"), "wasm_exec.js")
+	return injectWasmSRI(index, filepath.Join(out, "wings.wasm"))
 }
 
 // publishCatalogs copies the browser-side catalogs (*.json incl. inflections)

@@ -48,7 +48,11 @@ func syncElement(dom js.Value, ref *DOMRefNode, ctx Ctx, state *PranaState, sync
 	for attrName, ab := range ref.Attrs {
 		val := SolveAll(ab.Segs, ctx)
 
-		dom.Call("setAttribute", attrName, val)
+		if attrName == "style" {
+			setStyleAttr(dom, val) // allowed under a strict CSP; setAttribute is not
+		} else {
+			dom.Call("setAttribute", attrName, val)
+		}
 
 		// For input/select/textarea with value attribute: also set .value
 		if attrName == "value" && isFormInput(dom) {
