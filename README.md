@@ -48,6 +48,22 @@ authored in Go and running natively in the browser.
 
 Release highlights — full history in [CHANGELOG.md](CHANGELOG.md).
 
+### v0.32.0
+
+- **Strict CSP ready.** wings runs under `script-src 'self'
+  'wasm-unsafe-eval'; style-src 'self'; require-trusted-types-for 'script';
+  trusted-types wings`: component CSS and skins are constructed stylesheets,
+  inline styles go through the CSSOM, HTML strings through one Trusted Types
+  policy, and the bootstrap is a file, `wings_boot.js`, that can check the
+  binary's integrity. The live demo is served under that policy. An app's
+  `index.html` should load `wings_boot.js` instead of its inline bootstrap.
+- **A document's fonts can follow the user.** `wtext.SetFontSync` sends the
+  fonts a book brought to the app's server, encrypted per user in Go
+  (XChaCha20-Poly1305), and fetches them back on another machine. Off
+  unless the app turns it on.
+- **A property getter that throws no longer ends the program** —
+  `localstorage` in a sandboxed frame, `location.GetTop` across origins.
+
 ### v0.31.0
 
 - **`w-text` gives the writer room.** The `maximizable` attribute adds a
